@@ -1,4 +1,4 @@
-"""Local text-to-speech generating WAV files without paid cloud APIs."""
+"""Local text-to-speech generating WAV files with voice & speed selection."""
 
 import math
 import re
@@ -8,6 +8,7 @@ import sys
 import uuid
 import wave
 from pathlib import Path
+from typing import Optional
 
 from app.config import AUDIO_DIR, get_settings
 
@@ -40,7 +41,29 @@ def _write_fallback_tone_wav(out_path: Path, duration_s: float = 0.25) -> None:
         wf.writeframes(bytes(frames))
 
 
-def synthesize_speech_to_wav(text: str) -> Path:
+def list_local_voices() -> list[dict[str, str]]:
+    """Return available local SAPI/pyttsx3 voices without failing in headless environments."""
+    script = (
+        "import json, pyttsx3; "
+        "eng = pyttsx3.init(); "
+        "voices = [{'id': v.id, 'name': v.name} for v in eng.getProperty('voices')]; "
+        "print(json.dumps(voices))"
+    )
+    try:
+        proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=10)
+        if proc.returncode == 0 and proc.stdout.strip():
+            import json
+            return json.loads(proc.stdout.strip())
+    except Exception:
+        pass
+    return [{"id": "default", "name": "System Default Voice"}]
+
+
+def synthesize_speech_to_wav(
+    text: str,
+    rate: Optional[int] = None,
+    voice_id: Optional[str] = None,
+) -> Path:
     """Synthesize spoken response locally into a WAV file inside AUDIO_DIR."""
     settings = get_settings()
     spoken = _clean_for_speech(text)
@@ -49,18 +72,20 @@ def synthesize_speech_to_wav(text: str) -> Path:
 
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     out_path = AUDIO_DIR / f"tts_{uuid.uuid4().hex[:12]}.wav"
+    target_rate = max(90, min(int(rate or settings.tts_rate), 320))
 
-    # Run pyttsx3 in a fresh short-lived Python subprocess so Windows SAPI COM state stays isolated.
     script = (
         "import sys, pyttsx3; "
         "eng = pyttsx3.init(); "
-        f"eng.setProperty('rate', {int(settings.tts_rate)}); "
+        f"eng.setProperty('rate', {target_rate}); "
+        "vid = sys.argv[3]; "
+        "eng.setProperty('voice', vid) if vid else None; "
         "eng.save_to_file(sys.argv[1], sys.argv[2]); "
         "eng.runAndWait()"
     )
     try:
         proc = subprocess.run(
-            [sys.executable, "-c", script, spoken, str(out_path)],
+            [sys.executable, "-c", script, spoken, str(out_path), voice_id or ""],
             capture_output=True,
             text=True,
             timeout=20,
@@ -70,6 +95,5 @@ def synthesize_speech_to_wav(text: str) -> Path:
     except Exception:
         pass
 
-    # Headless Linux / Docker fallback: synthesize valid WAV tone when no SAPI/espeak voice is present
     _write_fallback_tone_wav(out_path)
     return out_path

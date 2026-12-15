@@ -34,6 +34,7 @@ class AgentState(TypedDict, total=False):
     retrieved_chunks: list[dict[str, Any]]
     citations: list[dict[str, Any]]
     validated_citations: list[dict[str, Any]]
+    timeline: list[dict[str, Any]]
 
     pending_confirmation: Optional[dict[str, Any]]
     draft_response: str

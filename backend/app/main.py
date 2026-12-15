@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.routes import admin, auth, chat, employee, health, knowledge, tickets, voice
 from app.config import get_settings
+from app.db.connection import close_db_pool
 from app.mcp_server.client import start_mcp_session, stop_mcp_session
 from app.security.guardrails import safe_error_message
 
@@ -24,6 +25,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         await stop_mcp_session()
+        close_db_pool()
 
 
 def create_app() -> FastAPI:

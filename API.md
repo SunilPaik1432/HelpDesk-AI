@@ -10,13 +10,15 @@ All protected endpoints require `Authorization: Bearer <token>`.
 - `GET /api/auth/me` — Return currently authenticated user profile.
 
 ## AI Chat & Conversations
-- `POST /api/chat` — Body: `{"message": "...", "conversation_id": "...", "confirm_ticket": false, "pending_ticket_draft": null, "idempotency_key": "..."}` -> LangGraph response with `reply`, `citations`, `tools_used`, `blocked`, `redactions`, `pending_confirmation`, `latency_ms`.
+- `POST /api/chat` — Body: `{"message": "...", "conversation_id": "...", "confirm_ticket": false, "pending_ticket_draft": null, "idempotency_key": "..."}` -> LangGraph response with `reply`, `citations`, `tools_used`, `timeline`, `blocked`, `redactions`, `pending_confirmation`, `latency_ms`.
+- `POST /api/chat/stream` — Server-Sent Events (`text/event-stream`) emitting live `event: node` LangGraph step updates followed by `event: final` complete response payload.
 - `GET /api/conversations` — List persisted conversations (scoped by RBAC).
 - `GET /api/conversations/{conversation_id}` — Fetch full multi-turn message history.
 
 ## Voice Assistant
+- `GET /api/voice/voices` — List locally installed TTS voices.
 - `POST /api/voice/transcribe` — Multipart audio upload (`.wav`, `.webm`, `.mp3`, `.ogg`, `.m4a`) -> local `faster-whisper` transcription `{transcript, language, duration_seconds}`.
-- `POST /api/voice/respond` — Body: `{"transcript": "...", "conversation_id": "...", "generate_audio": true}` -> executes LangGraph agent with full guardrails + local WAV TTS `{reply, audio_url, citations, tools_used, blocked}`.
+- `POST /api/voice/respond` — Body: `{"transcript": "...", "conversation_id": "...", "generate_audio": true, "speech_rate": 175, "voice_id": "..."}` -> executes LangGraph agent with full guardrails + local WAV TTS `{reply, audio_url, citations, tools_used, timeline, blocked}`.
 - `POST /api/voice/tts` — Body: `{"text": "..."}` -> `{audio_url}`.
 - `GET /api/voice/audio/{filename}` — Stream synthesized `.wav` audio.
 

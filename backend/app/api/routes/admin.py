@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from app.api.cache import api_cache
 from app.api.deps import get_current_user, require_admin
 from app.config import get_settings
 from app.db.connection import db_session
@@ -19,56 +20,55 @@ class RuntimeProviderUpdate(BaseModel):
 
 @router.get("/overview")
 async def get_overview(user: AuthenticatedUser = Depends(get_current_user)) -> dict:
-    """Return real aggregated dashboard metrics from PostgreSQL."""
-    with db_session(register_vec=False) as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) AS cnt FROM policy_documents")
-            doc_count = cur.fetchone()["cnt"]
-            cur.execute("SELECT COUNT(*) AS cnt FROM document_chunks")
-            chunk_count = cur.fetchone()["cnt"]
-
-            if is_admin_role(user.role):
-                cur.execute("SELECT COUNT(*) AS cnt FROM support_tickets")
-                total_tickets = cur.fetchone()["cnt"]
-                cur.execute("SELECT COUNT(*) AS cnt FROM support_tickets WHERE status IN ('Open', 'In Progress')")
-                open_tickets = cur.fetchone()["cnt"]
-                cur.execute("SELECT COUNT(*) AS cnt FROM agent_execution_logs")
-                total_runs = cur.fetchone()["cnt"]
-                cur.execute("SELECT COUNT(*) AS cnt FROM security_audit_logs WHERE outcome = 'BLOCKED'")
-                blocked_events = cur.fetchone()["cnt"]
-            else:
-                cur.execute("SELECT COUNT(*) AS cnt FROM support_tickets WHERE employee_id = %s", (user.employee_id,))
-                total_tickets = cur.fetchone()["cnt"]
+    """Return real aggregated dashboard metrics from PostgreSQL (scoped & cached per user)."""
+    def _compute() -> dict:
+        with db_session(register_vec=False) as conn:
+            with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT COUNT(*) AS cnt FROM support_tickets WHERE employee_id = %s AND status IN ('Open', 'In Progress')",
-                    (user.employee_id,),
+                    """
+                    SELECT
+                        (SELECT COUNT(*)::int FROM policy_documents) AS policy_documents,
+                        (SELECT COUNT(*)::int FROM document_chunks) AS indexed_chunks
+                    """
                 )
-                open_tickets = cur.fetchone()["cnt"]
-                cur.execute("SELECT COUNT(*) AS cnt FROM agent_execution_logs WHERE employee_id = %s", (user.employee_id,))
-                total_runs = cur.fetchone()["cnt"]
-                cur.execute(
-                    "SELECT COUNT(*) AS cnt FROM security_audit_logs WHERE employee_id = %s AND outcome = 'BLOCKED'",
-                    (user.employee_id,),
-                )
-                blocked_events = cur.fetchone()["cnt"]
+                kb_counts = cur.fetchone()
 
-            cur.execute(
-                """
-                SELECT COALESCE(AVG(latency_ms), 0)::int AS avg_latency_ms
-                FROM agent_execution_logs
-                """
-            )
-            avg_latency = cur.fetchone()["avg_latency_ms"]
+                if is_admin_role(user.role):
+                    cur.execute(
+                        """
+                        SELECT
+                            (SELECT COUNT(*)::int FROM support_tickets) AS total_tickets,
+                            (SELECT COUNT(*)::int FROM support_tickets WHERE status IN ('Open', 'In Progress')) AS open_tickets,
+                            (SELECT COUNT(*)::int FROM agent_execution_logs) AS agent_executions,
+                            (SELECT COUNT(*)::int FROM security_audit_logs WHERE outcome = 'BLOCKED') AS blocked_security_events,
+                            (SELECT COALESCE(AVG(latency_ms), 0)::int FROM agent_execution_logs) AS avg_latency_ms
+                        """
+                    )
+                else:
+                    cur.execute(
+                        """
+                        SELECT
+                            (SELECT COUNT(*)::int FROM support_tickets WHERE employee_id = %s) AS total_tickets,
+                            (SELECT COUNT(*)::int FROM support_tickets WHERE employee_id = %s AND status IN ('Open', 'In Progress')) AS open_tickets,
+                            (SELECT COUNT(*)::int FROM agent_execution_logs WHERE employee_id = %s) AS agent_executions,
+                            (SELECT COUNT(*)::int FROM security_audit_logs WHERE employee_id = %s AND outcome = 'BLOCKED') AS blocked_security_events,
+                            (SELECT COALESCE(AVG(latency_ms), 0)::int FROM agent_execution_logs WHERE employee_id = %s) AS avg_latency_ms
+                        """,
+                        (user.employee_id, user.employee_id, user.employee_id, user.employee_id, user.employee_id),
+                    )
+                metrics = cur.fetchone()
 
-    return {
-        "policy_documents": doc_count,
-        "indexed_chunks": chunk_count,
-        "total_tickets": total_tickets,
-        "open_tickets": open_tickets,
-        "agent_executions": total_runs,
-        "blocked_security_events": blocked_events,
-        "avg_latency_ms": avg_latency,
-    }
+        return {
+            "policy_documents": kb_counts["policy_documents"],
+            "indexed_chunks": kb_counts["indexed_chunks"],
+            "total_tickets": metrics["total_tickets"],
+            "open_tickets": metrics["open_tickets"],
+            "agent_executions": metrics["agent_executions"],
+            "blocked_security_events": metrics["blocked_security_events"],
+            "avg_latency_ms": metrics["avg_latency_ms"],
+        }
+
+    return api_cache.get_or_compute("overview", user.employee_id, user.role, "summary", 10.0, _compute)
 
 
 @router.get("/agent-logs")
@@ -145,55 +145,149 @@ async def get_audit_logs(
 
 @router.get("/analytics")
 async def get_analytics(user: AuthenticatedUser = Depends(get_current_user)) -> dict:
-    """Return real intent, ticket-category, and security breakdown analytics."""
-    with db_session(register_vec=False) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT intent, COUNT(*)::int AS count, COALESCE(AVG(latency_ms), 0)::int AS avg_latency_ms
-                FROM agent_execution_logs
-                GROUP BY intent
-                ORDER BY count DESC
-                """
-            )
-            intents = list(cur.fetchall())
+    """Return real PostgreSQL analytics across intents, latency, tickets, security, RAG, and voice."""
+    def _compute() -> dict:
+        is_adm = is_admin_role(user.role)
+        emp_filter = "" if is_adm else "WHERE employee_id = %s"
+        emp_args = () if is_adm else (user.employee_id,)
 
-            cur.execute(
-                """
-                SELECT category, status, COUNT(*)::int AS count
-                FROM support_tickets
-                GROUP BY category, status
-                ORDER BY count DESC
-                """
-            )
-            tickets = list(cur.fetchall())
+        with db_session(register_vec=False) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""
+                    SELECT intent, COUNT(*)::int AS count, COALESCE(AVG(latency_ms), 0)::int AS avg_latency_ms
+                    FROM agent_execution_logs
+                    {emp_filter}
+                    GROUP BY intent
+                    ORDER BY count DESC
+                    """,
+                    emp_args,
+                )
+                intents = list(cur.fetchall())
 
-            cur.execute(
-                """
-                SELECT outcome, COUNT(*)::int AS count
-                FROM security_audit_logs
-                GROUP BY outcome
-                ORDER BY count DESC
-                """
-            )
-            security = list(cur.fetchall())
+                cur.execute(
+                    f"""
+                    SELECT id, intent, route, latency_ms, status, model_used, created_at::text AS created_at
+                    FROM agent_execution_logs
+                    {emp_filter}
+                    ORDER BY id DESC
+                    LIMIT 15
+                    """,
+                    emp_args,
+                )
+                latency_trend = list(cur.fetchall())
+                latency_trend.reverse()
 
-            cur.execute(
-                """
-                SELECT category, COUNT(*)::int AS count
-                FROM policy_documents
-                GROUP BY category
-                ORDER BY count DESC
-                """
-            )
-            policies = list(cur.fetchall())
+                cur.execute(
+                    f"""
+                    SELECT category, status, COUNT(*)::int AS count
+                    FROM support_tickets
+                    {emp_filter}
+                    GROUP BY category, status
+                    ORDER BY count DESC
+                    """,
+                    emp_args,
+                )
+                tickets = list(cur.fetchall())
 
-    return {
-        "by_intent": intents,
-        "tickets_by_category": tickets,
-        "security_by_outcome": security,
-        "policies_by_category": policies,
-    }
+                cur.execute(
+                    f"""
+                    SELECT status, COUNT(*)::int AS count
+                    FROM support_tickets
+                    {emp_filter}
+                    GROUP BY status
+                    ORDER BY count DESC
+                    """,
+                    emp_args,
+                )
+                tickets_by_status = list(cur.fetchall())
+
+                cur.execute(
+                    f"""
+                    SELECT outcome, COUNT(*)::int AS count
+                    FROM security_audit_logs
+                    {emp_filter}
+                    GROUP BY outcome
+                    ORDER BY count DESC
+                    """,
+                    emp_args,
+                )
+                security = list(cur.fetchall())
+
+                cur.execute(
+                    f"""
+                    SELECT severity, COUNT(*)::int AS count
+                    FROM security_audit_logs
+                    {emp_filter}
+                    GROUP BY severity
+                    ORDER BY count DESC
+                    """,
+                    emp_args,
+                )
+                security_by_severity = list(cur.fetchall())
+
+                cur.execute(
+                    """
+                    SELECT category, COUNT(*)::int AS count, COALESCE(SUM(chunk_count), 0)::int AS chunks
+                    FROM policy_documents
+                    GROUP BY category
+                    ORDER BY count DESC
+                    """
+                )
+                policies = list(cur.fetchall())
+
+                cur.execute(
+                    f"""
+                    SELECT channel, COUNT(*)::int AS conversations
+                    FROM conversations
+                    {emp_filter}
+                    GROUP BY channel
+                    ORDER BY conversations DESC
+                    """,
+                    emp_args,
+                )
+                voice_stats = list(cur.fetchall())
+
+                cur.execute(
+                    f"""
+                    SELECT COUNT(*)::int AS rag_queries
+                    FROM agent_execution_logs
+                    {emp_filter + (' AND ' if emp_filter else 'WHERE ')} tools_invoked ? 'search_policies'
+                    """,
+                    emp_args,
+                )
+                rag_queries = cur.fetchone()["rag_queries"]
+
+                cur.execute(
+                    f"""
+                    SELECT id, event_type, severity, outcome, reason, created_at::text AS created_at
+                    FROM security_audit_logs
+                    {emp_filter}
+                    ORDER BY id DESC
+                    LIMIT 8
+                    """,
+                    emp_args,
+                )
+                recent_activity = list(cur.fetchall())
+
+        return {
+            "by_intent": intents,
+            "latency_trend": latency_trend,
+            "tickets_by_category": tickets,
+            "tickets_by_status": tickets_by_status,
+            "security_by_outcome": security,
+            "security_by_severity": security_by_severity,
+            "policies_by_category": policies,
+            "voice_stats": voice_stats,
+            "rag_metrics": {
+                "rag_queries": rag_queries,
+                "documents_total": sum(p["count"] for p in policies),
+                "chunks_total": sum(p["chunks"] for p in policies),
+            },
+            "recent_activity": recent_activity,
+        }
+
+    return api_cache.get_or_compute("analytics", user.employee_id, user.role, "full", 10.0, _compute)
 
 
 @router.get("/settings")
@@ -236,6 +330,7 @@ async def update_runtime_provider(
 
     settings.llm_provider = payload.llm_provider
     settings.ollama_chat_model = payload.ollama_chat_model
+    api_cache.invalidate_namespaces("overview", "analytics")
     return {
         "ok": True,
         "llm_provider": settings.llm_provider,

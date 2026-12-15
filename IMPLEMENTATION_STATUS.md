@@ -19,11 +19,14 @@
 - [x] **FastAPI REST API & Health Endpoints**: Live on `http://127.0.0.1:8000` (`healthy`).
 
 ## Frontend Dashboard (Next.js + React + TypeScript + Tailwind CSS)
+- [x] **Premium Glassmorphic UI & 4 Themes**: `Premium Light`, `Midnight Dark`, `Aurora`, and `Christmas Winter` (toggleable Canvas snowfall + `prefers-reduced-motion` + inactive-tab pause).
+- [x] **Redesigned Login, Streaming Markdown Chat & Immersive Voice UI**: `SafeMarkdown` (zero-XSS), SSE `/api/chat/stream`, Copy/Retry/Stop, expandable MCP timeline, state-driven Voice Orb, live `AnalyserNode` waveform, voice & speed controls.
+- [x] **Enterprise Overview & Analytics + Lazy Shell**: Real SVG latency trend, intent/ticket/security/RAG/voice charts, `next/dynamic` lazy panel loading (`13.5 kB` initial route JS).
 - [x] **Production Build & Live Server**: `npm run build` passed; live on `http://127.0.0.1:3000`.
-- [x] **Playwright End-to-End Verification**: `1/1` Playwright E2E test passed against live backend & frontend.
+- [x] **Playwright End-to-End Verification**: `2/2` Playwright E2E tests passed (desktop + mobile) against live backend & frontend.
 
 ## Testing, Docker, CI/CD & Documentation
-- [x] **Unit, Security & Real Integration Tests**: `22/22` Pytest tests passing.
+- [x] **Unit, Security & Real Integration Tests**: `45/45` Pytest tests passing in `56.16s`.
 - [x] **12 Assignment Evaluation Questions**: Executed against live stack; actual outputs recorded in `README.md` & `TEST_REPORT.md`.
 - [x] **Docker & CI/CD Files**: Dockerfiles, `docker-compose.yml`, `.github/workflows/ci.yml` created & YAML-validated (Docker container execution skipped locally as Docker Desktop is not installed).
 - [x] **Full Documentation Suite**: All 9 markdown docs completed.

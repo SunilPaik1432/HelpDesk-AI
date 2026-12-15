@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 
+from app.api.cache import api_cache
 from app.api.deps import enforce_rate_limit, get_current_user
 from app.config import UPLOADS_DIR, get_settings
 from app.mcp_server.client import call_mcp_tool
@@ -16,8 +17,11 @@ router = APIRouter(prefix="/api/knowledge", tags=["knowledge"])
 @router.get("/documents")
 async def get_documents(user: AuthenticatedUser = Depends(get_current_user)) -> dict:
     """List all indexed policy documents in pgvector."""
-    docs = list_indexed_documents()
-    return {"documents": docs, "total": len(docs)}
+    def _compute() -> dict:
+        docs = list_indexed_documents()
+        return {"documents": docs, "total": len(docs)}
+
+    return api_cache.get_or_compute("knowledge_docs", user.employee_id, user.role, "all", 15.0, _compute)
 
 
 @router.get("/search")
@@ -93,4 +97,5 @@ async def upload_and_index_policy(
         resource=safe_name,
         details=indexed,
     )
+    api_cache.invalidate_namespaces("knowledge_docs", "overview", "analytics")
     return {"ok": True, "indexed": indexed}

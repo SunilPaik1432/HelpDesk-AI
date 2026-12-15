@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.api.cache import api_cache
 from app.security.auth import AuthenticatedUser, create_access_token
 from app.security.rate_limit import rate_limiter
 
@@ -9,8 +10,10 @@ from app.security.rate_limit import rate_limiter
 @pytest.fixture(autouse=True)
 def reset_rate_limiter():
     rate_limiter.reset()
+    api_cache.clear()
     yield
     rate_limiter.reset()
+    api_cache.clear()
 
 
 @pytest.fixture

@@ -4,9 +4,11 @@ import json
 import uuid
 from typing import Any, Optional
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.agent.graph import run_helpdesk_agent
+from app.agent.graph import run_helpdesk_agent, stream_helpdesk_agent
+from app.api.cache import api_cache
 from app.api.deps import enforce_rate_limit, get_current_user
 from app.db.connection import db_session
 from app.security.auth import AuthenticatedUser, is_admin_role
@@ -127,8 +129,49 @@ async def chat_endpoint(
         persist_turn(conv_id, user.employee_id, payload.message, result, channel="text")
     except Exception:
         pass
+    api_cache.invalidate_namespaces("overview", "analytics")
 
     return result
+
+
+@router.post("/chat/stream")
+async def chat_stream_endpoint(
+    payload: ChatRequest,
+    user: AuthenticatedUser = Depends(enforce_rate_limit),
+):
+    """Stream real-time LangGraph node timeline updates and final response over SSE."""
+    conv_id = payload.conversation_id or f"conv-{uuid.uuid4().hex[:12]}"
+    try:
+        history = load_conversation_history(conv_id, user.employee_id)
+    except Exception:
+        history = []
+
+    async def event_generator():
+        final_result = None
+        async for evt in stream_helpdesk_agent(
+            user=user,
+            message=payload.message,
+            conversation_id=conv_id,
+            history=history,
+            channel="text",
+            provider_override=payload.provider,
+            model_override=payload.model,
+            confirm_ticket=payload.confirm_ticket,
+            pending_ticket_draft=payload.pending_ticket_draft,
+            idempotency_key=payload.idempotency_key,
+        ):
+            if evt["event"] == "final":
+                final_result = evt["data"]
+            yield f"event: {evt['event']}\ndata: {json.dumps(evt['data'], default=str)}\n\n"
+
+        if final_result is not None:
+            try:
+                persist_turn(conv_id, user.employee_id, payload.message, final_result, channel="text")
+            except Exception:
+                pass
+            api_cache.invalidate_namespaces("overview", "analytics")
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
 @router.get("/conversations")

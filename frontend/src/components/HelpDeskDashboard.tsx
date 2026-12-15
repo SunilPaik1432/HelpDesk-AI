@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   LayoutDashboard,
   MessageSquareText,
@@ -15,27 +16,66 @@ import {
   BarChart3,
   Settings,
   LogOut,
-  Sun,
-  Moon,
   Menu,
 } from "lucide-react";
 import type { UserProfile } from "@/lib/types";
+import { AmbientBackdrop, HelpDeskLogo } from "./BrandAndEffects";
 import { LoginView } from "./LoginView";
-import { ChatPanel, VoiceAssistantPanel } from "./ChatAndVoicePanels";
-import {
-  AssetsPanel,
-  EmployeeAndLeavePanel,
-  KnowledgeBasePanel,
-  TicketsPanel,
-} from "./EmployeeAndTicketPanels";
-import {
-  AgentLogsPanel,
-  AnalyticsPanel,
-  ConversationHistoryPanel,
-  OverviewPanel,
-  SecurityAuditPanel,
-  SettingsPanel,
-} from "./AdminAndLogPanels";
+import { ThemeSwitcher } from "./ThemeSwitcher";
+import { OverviewPanel } from "./OverviewAndAnalytics";
+
+function PanelSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="h-24 rounded-3xl skeleton" />
+      <div className="h-64 rounded-3xl skeleton" />
+    </div>
+  );
+}
+
+const ChatPanel = dynamic(() => import("./ChatPanel").then((m) => m.ChatPanel), {
+  loading: () => <PanelSkeleton />,
+});
+const VoiceAssistantPanel = dynamic(
+  () => import("./VoiceAssistantPanel").then((m) => m.VoiceAssistantPanel),
+  { loading: () => <PanelSkeleton /> },
+);
+const AnalyticsPanel = dynamic(
+  () => import("./OverviewAndAnalytics").then((m) => m.AnalyticsPanel),
+  { loading: () => <PanelSkeleton /> },
+);
+const EmployeeAndLeavePanel = dynamic(
+  () => import("./EmployeeAndTicketPanels").then((m) => m.EmployeeAndLeavePanel),
+  { loading: () => <PanelSkeleton /> },
+);
+const AssetsPanel = dynamic(
+  () => import("./EmployeeAndTicketPanels").then((m) => m.AssetsPanel),
+  { loading: () => <PanelSkeleton /> },
+);
+const TicketsPanel = dynamic(
+  () => import("./EmployeeAndTicketPanels").then((m) => m.TicketsPanel),
+  { loading: () => <PanelSkeleton /> },
+);
+const KnowledgeBasePanel = dynamic(
+  () => import("./EmployeeAndTicketPanels").then((m) => m.KnowledgeBasePanel),
+  { loading: () => <PanelSkeleton /> },
+);
+const ConversationHistoryPanel = dynamic(
+  () => import("./AdminAndLogPanels").then((m) => m.ConversationHistoryPanel),
+  { loading: () => <PanelSkeleton /> },
+);
+const AgentLogsPanel = dynamic(
+  () => import("./AdminAndLogPanels").then((m) => m.AgentLogsPanel),
+  { loading: () => <PanelSkeleton /> },
+);
+const SecurityAuditPanel = dynamic(
+  () => import("./AdminAndLogPanels").then((m) => m.SecurityAuditPanel),
+  { loading: () => <PanelSkeleton /> },
+);
+const SettingsPanel = dynamic(
+  () => import("./AdminAndLogPanels").then((m) => m.SettingsPanel),
+  { loading: () => <PanelSkeleton /> },
+);
 
 const NAV_ITEMS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -57,16 +97,10 @@ export function HelpDeskDashboard() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [activeTab, setActiveTab] = useState("overview");
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
-  const [darkMode, setDarkMode] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    const savedTheme = localStorage.getItem("helpdesk_theme");
-    const isDark = savedTheme === "dark";
-    setDarkMode(isDark);
-    document.documentElement.classList.toggle("dark", isDark);
-
     const savedToken = sessionStorage.getItem("helpdesk_token");
     const savedUser = sessionStorage.getItem("helpdesk_user");
     if (savedToken && savedUser) {
@@ -78,13 +112,6 @@ export function HelpDeskDashboard() {
       }
     }
   }, []);
-
-  function toggleDark() {
-    const next = !darkMode;
-    setDarkMode(next);
-    document.documentElement.classList.toggle("dark", next);
-    localStorage.setItem("helpdesk_theme", next ? "dark" : "light");
-  }
 
   function handleLogin(newToken: string, newUser: UserProfile) {
     setToken(newToken);
@@ -104,23 +131,30 @@ export function HelpDeskDashboard() {
   }
 
   if (!token || !user) {
-    return <LoginView onLogin={handleLogin} darkMode={darkMode} onToggleDark={toggleDark} />;
+    return <LoginView onLogin={handleLogin} />;
   }
 
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="relative min-h-screen flex overflow-x-hidden">
+      <AmbientBackdrop />
+
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 bg-black/40 z-20 lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
       <aside
-        className={`fixed inset-y-0 left-0 z-30 w-64 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col transition-transform lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-30 w-64 glass-panel border-r flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
           mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-3">
-          <div className="h-9 w-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-sm">
-            HD
-          </div>
+        <div className="p-4 border-b border-slate-200/60 dark:border-slate-800/80 flex items-center gap-3">
+          <HelpDeskLogo size={36} />
           <div>
             <p className="font-bold text-sm leading-tight">HelpDesk AI</p>
-            <p className="text-[11px] text-slate-500">Enterprise HR &amp; IT</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">Enterprise HR &amp; IT</p>
           </div>
         </div>
 
@@ -136,10 +170,10 @@ export function HelpDeskDashboard() {
                   setActiveTab(item.id);
                   setMobileMenuOpen(false);
                 }}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-all ${
                   active
-                    ? "bg-blue-600 text-white"
-                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-600/20"
+                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-800/60"
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -149,8 +183,8 @@ export function HelpDeskDashboard() {
           })}
         </nav>
 
-        <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
-          <div className="px-2 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs">
+        <div className="p-3 border-t border-slate-200/60 dark:border-slate-800/80 space-y-2">
+          <div className="px-3 py-2 rounded-xl bg-slate-500/10 text-xs">
             <p className="font-semibold truncate">{user.full_name}</p>
             <p className="text-slate-500 dark:text-slate-400 font-mono">
               {user.employee_id} &bull; {user.role}
@@ -159,7 +193,7 @@ export function HelpDeskDashboard() {
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl glass-panel text-xs font-medium hover:bg-slate-200/50 dark:hover:bg-slate-800/70"
           >
             <LogOut className="w-3.5 h-3.5" />
             Switch Account / Sign Out
@@ -167,34 +201,26 @@ export function HelpDeskDashboard() {
         </div>
       </aside>
 
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-14 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 lg:px-6 flex items-center justify-between">
+      <div className="flex-1 flex flex-col min-w-0 z-10">
+        <header className="h-16 glass-panel border-b px-4 lg:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="lg:hidden p-2 rounded-xl hover:bg-slate-200/50 dark:hover:bg-slate-800"
               aria-label="Toggle navigation"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="font-semibold text-sm sm:text-base">
+            <h1 className="font-semibold text-sm sm:text-base tracking-tight">
               {NAV_ITEMS.find((n) => n.id === activeTab)?.label || "HelpDesk AI"}
             </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={toggleDark}
-            aria-label="Toggle dark mode"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-            <span>{darkMode ? "Light Mode" : "Dark Mode"}</span>
-          </button>
+          <ThemeSwitcher compact />
         </header>
 
-        <main className="flex-1 p-4 lg:p-6 overflow-y-auto">
+        <main className="flex-1 p-4 lg:p-6 overflow-y-auto transition-opacity duration-200">
           {activeTab === "overview" && (
             <OverviewPanel
               token={token}

@@ -1,6 +1,8 @@
-"""PostgreSQL + pgvector connection management using psycopg3."""
+"""PostgreSQL + pgvector connection pool management using psycopg3."""
 
 from contextlib import contextmanager
+from queue import Empty, Full, LifoQueue
+from threading import Lock
 from typing import Iterator
 import psycopg
 from psycopg.rows import dict_row
@@ -13,8 +15,13 @@ class DatabaseUnavailableError(RuntimeError):
     """Raised when PostgreSQL cannot be reached or queried safely."""
 
 
-def get_connection(register_vec: bool = True) -> psycopg.Connection:
-    """Open a new psycopg3 connection configured with dict_row and pgvector."""
+_POOL_MAX = 8
+_pool_lock = Lock()
+_pool: LifoQueue[tuple[psycopg.Connection, bool]] = LifoQueue(maxsize=_POOL_MAX)
+_pool_dsn: str = ""
+
+
+def _open_new_connection(register_vec: bool) -> psycopg.Connection:
     settings = get_settings()
     try:
         conn = psycopg.connect(
@@ -26,16 +33,75 @@ def get_connection(register_vec: bool = True) -> psycopg.Connection:
             try:
                 register_vector(conn)
             except psycopg.Error:
-                # Extension may not yet exist during pre-migration bootstrap
                 pass
         return conn
     except psycopg.Error as exc:
         raise DatabaseUnavailableError(f"Database connection failed: {type(exc).__name__}") from exc
 
 
+def get_connection(register_vec: bool = True) -> psycopg.Connection:
+    """Borrow a warm psycopg3 connection or open a new one."""
+    global _pool_dsn
+    dsn = get_settings().database_url
+    with _pool_lock:
+        if _pool_dsn != dsn:
+            while not _pool.empty():
+                try:
+                    old_conn, _ = _pool.get_nowait()
+                    old_conn.close()
+                except Exception:
+                    pass
+            _pool_dsn = dsn
+
+    while True:
+        try:
+            conn, has_vec = _pool.get_nowait()
+        except Empty:
+            break
+        if conn.closed:
+            continue
+        try:
+            if register_vec and not has_vec:
+                register_vector(conn)
+                has_vec = True
+            return conn
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    return _open_new_connection(register_vec=register_vec)
+
+
+def _return_connection(conn: psycopg.Connection, register_vec: bool) -> None:
+    if conn.closed:
+        return
+    try:
+        if conn.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
+            conn.rollback()
+        conn.autocommit = False
+        _pool.put_nowait((conn, register_vec))
+    except (Full, Exception):
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def close_db_pool() -> None:
+    """Close all pooled connections cleanly."""
+    while not _pool.empty():
+        try:
+            conn, _ = _pool.get_nowait()
+            conn.close()
+        except Exception:
+            pass
+
+
 @contextmanager
 def db_session(register_vec: bool = True, autocommit: bool = False) -> Iterator[psycopg.Connection]:
-    """Context manager yielding a managed PostgreSQL connection."""
+    """Context manager yielding a pooled PostgreSQL connection."""
     conn = get_connection(register_vec=register_vec)
     conn.autocommit = autocommit
     try:
@@ -48,9 +114,13 @@ def db_session(register_vec: bool = True, autocommit: bool = False) -> Iterator[
                 conn.rollback()
             except Exception:
                 pass
+        try:
+            conn.close()
+        except Exception:
+            pass
         raise
-    finally:
-        conn.close()
+    else:
+        _return_connection(conn, register_vec=register_vec)
 
 
 def check_db_health() -> dict:

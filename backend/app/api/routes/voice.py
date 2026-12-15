@@ -9,12 +9,13 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.agent.graph import run_helpdesk_agent
+from app.api.cache import api_cache
 from app.api.deps import enforce_rate_limit, get_current_user
 from app.api.routes.chat import load_conversation_history, persist_turn
 from app.config import AUDIO_DIR, UPLOADS_DIR
 from app.security.auth import AuthenticatedUser
 from app.voice.stt import SpeechToTextError, transcribe_audio_file
-from app.voice.tts import TextToSpeechError, synthesize_speech_to_wav
+from app.voice.tts import TextToSpeechError, list_local_voices, synthesize_speech_to_wav
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
 
@@ -30,10 +31,21 @@ class VoiceRespondRequest(BaseModel):
     pending_ticket_draft: Optional[dict[str, Any]] = None
     idempotency_key: Optional[str] = Field(default=None, max_length=128)
     generate_audio: bool = True
+    speech_rate: Optional[int] = Field(default=None, ge=90, le=320)
+    voice_id: Optional[str] = Field(default=None, max_length=240)
 
 
 class TTSRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=1200)
+    speech_rate: Optional[int] = Field(default=None, ge=90, le=320)
+    voice_id: Optional[str] = Field(default=None, max_length=240)
+
+
+@router.get("/voices")
+async def get_available_voices(user: AuthenticatedUser = Depends(get_current_user)) -> dict:
+    """List local TTS voices installed on the host."""
+    voices = await asyncio.to_thread(list_local_voices)
+    return {"voices": voices}
 
 
 @router.post("/transcribe")
@@ -97,11 +109,17 @@ async def voice_respond(
         persist_turn(conv_id, user.employee_id, payload.transcript, agent_result, channel="voice")
     except Exception:
         pass
+    api_cache.invalidate_namespaces("overview", "analytics")
 
     audio_url = None
     if payload.generate_audio and agent_result.get("reply"):
         try:
-            wav_path = await asyncio.to_thread(synthesize_speech_to_wav, agent_result["reply"])
+            wav_path = await asyncio.to_thread(
+                synthesize_speech_to_wav,
+                agent_result["reply"],
+                payload.speech_rate,
+                payload.voice_id,
+            )
             audio_url = f"/api/voice/audio/{wav_path.name}"
         except TextToSpeechError:
             audio_url = None
@@ -120,7 +138,12 @@ async def generate_tts(
 ) -> dict:
     """Synthesize spoken WAV audio for a given text string."""
     try:
-        wav_path = await asyncio.to_thread(synthesize_speech_to_wav, payload.text)
+        wav_path = await asyncio.to_thread(
+            synthesize_speech_to_wav,
+            payload.text,
+            payload.speech_rate,
+            payload.voice_id,
+        )
         return {"audio_url": f"/api/voice/audio/{wav_path.name}"}
     except TextToSpeechError as exc:
         raise HTTPException(status_code=500, detail=str(exc))

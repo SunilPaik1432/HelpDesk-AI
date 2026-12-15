@@ -4,6 +4,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from app.api.cache import api_cache
 from app.api.deps import enforce_rate_limit, get_current_user
 from app.db.connection import db_session
 from app.mcp_server.client import call_mcp_tool
@@ -81,6 +82,7 @@ async def create_ticket_endpoint(
         if res.get("authorized") is False:
             raise HTTPException(status_code=403, detail=res.get("error"))
         raise HTTPException(status_code=400, detail=res.get("error", "Ticket creation failed."))
+    api_cache.invalidate_namespaces("overview", "analytics")
     return res
 
 

@@ -85,8 +85,9 @@ docker compose up --build
 ---
 
 ## Automated Test Summary
-- **Backend Pytest (`pytest -v`)**: **42 passed in 96.57s** (`37` unit/routing/security/mocked API tests + `5` real PostgreSQL/pgvector/MCP stdio/Ollama/Whisper-TTS integration tests).
-- **Playwright End-to-End (`npx playwright test`)**: **1 passed in 15.8s** (full Chromium flow against live `:8000` and `:3000`: `E102` login, dark mode, MCP Profile/Leave/Assets, prompt injection block, `"How many leave days does E102 have left?"` via `get_leave_balance` returning 16.0 annual / 10.0 sick days, grounded policy citation `IT-POL-003`, voice guardrail block, Knowledge Base, Security Audit log, and Settings MCP tool list).
+- **Backend Pytest (`pytest -v`)**: **45 passed in 56.16s** (`40` unit/routing/security/mocked API tests + `5` real PostgreSQL/pgvector/MCP stdio/Ollama/Whisper-TTS integration tests).
+- **Playwright End-to-End (`npx playwright test`)**: **2 passed in 21.6s** (Desktop full enterprise flow covering all 4 themes, seasonal snowfall toggle, `E102` login, MCP Profile/Leave/Assets, SSE streaming chat with safe Markdown & expandable LangGraph timeline, `"How many leave days does E102 have left?"`, `IT-POL-003` RAG citation, Voice waveform/speed & guardrail, Analytics charts, Knowledge Base, Security Audit, and Settings; plus `390x844` mobile responsive drawer check).
+- **Measured Performance**: Warm `E102` leave balance chat `13.1 ms` (down from `29,243 ms` baseline), direct MCP `/api/employee/leave-balance` `12.5 ms`, cached overview `1.3 ms`, cached analytics `1.2 ms`, Next.js initial route JS `13.5 kB` (`116 kB` First Load JS).
 
 See [TEST_REPORT.md](TEST_REPORT.md) for the complete breakdown distinguishing mocked vs. real integration tests.
 

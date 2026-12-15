@@ -44,7 +44,7 @@ export function EmployeeAndLeavePanel({ token, user }: { token: string; user: Us
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+        <div className="rounded-3xl glass-panel p-6 space-y-4">
           <h2 className="font-semibold text-base">Employee Profile (MCP: get_employee_profile)</h2>
           {profile ? (
             <dl className="grid grid-cols-2 gap-3 text-sm">
@@ -86,7 +86,7 @@ export function EmployeeAndLeavePanel({ token, user }: { token: string; user: Us
           )}
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+        <div className="rounded-3xl glass-panel p-6 space-y-4">
           <h2 className="font-semibold text-base">Department Info (MCP: get_employee_department)</h2>
           {department ? (
             <dl className="grid grid-cols-2 gap-3 text-sm">
@@ -117,7 +117,7 @@ export function EmployeeAndLeavePanel({ token, user }: { token: string; user: Us
         </div>
       </div>
 
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+      <div className="rounded-3xl glass-panel p-6 space-y-4">
         <div className="flex items-center gap-2">
           <Calendar className="w-5 h-5 text-blue-600" />
           <h2 className="font-semibold text-base">Leave Balance 2026 (MCP: get_leave_balance)</h2>
@@ -165,7 +165,7 @@ export function AssetsPanel({ token }: { token: string }) {
   }, [token]);
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+    <div className="rounded-3xl glass-panel p-6 space-y-4">
       <div className="flex items-center gap-2">
         <Laptop className="w-5 h-5 text-blue-600" />
         <h2 className="font-semibold text-base">Assigned IT Assets (MCP: get_assigned_it_assets)</h2>
@@ -293,7 +293,7 @@ export function TicketsPanel({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+      <div className="rounded-3xl glass-panel p-6 space-y-4">
         <div className="flex items-center gap-2">
           <Ticket className="w-5 h-5 text-blue-600" />
           <h2 className="font-semibold text-base">Create Support Ticket (MCP: create_ticket)</h2>
@@ -400,7 +400,7 @@ export function TicketsPanel({
         )}
       </div>
 
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+      <div className="rounded-3xl glass-panel p-6 space-y-4">
         <h3 className="font-semibold text-base">
           {isAdmin ? "All Organization Support Tickets" : `Support Tickets for ${user.employee_id}`}
         </h3>
@@ -538,7 +538,7 @@ export function KnowledgeBasePanel({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+      <div className="rounded-3xl glass-panel p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-blue-600" />
@@ -606,7 +606,7 @@ export function KnowledgeBasePanel({
         )}
       </div>
 
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-3">
+      <div className="rounded-3xl glass-panel p-6 space-y-3">
         <h3 className="font-semibold text-base">Indexed Policy Documents ({docs.length})</h3>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">

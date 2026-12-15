@@ -1,3 +1,5 @@
+export type ThemeId = "light" | "dark" | "aurora" | "christmas";
+
 export interface UserProfile {
   employee_id: string;
   full_name: string;
@@ -24,6 +26,12 @@ export interface Citation {
   score: number;
 }
 
+export interface TimelineStep {
+  node: string;
+  status: string;
+  duration_ms: number;
+}
+
 export interface TicketDraft {
   employee_id: string;
   category: string;
@@ -47,6 +55,7 @@ export interface ChatResponse {
   model_used: string;
   latency_ms: number;
   status: string;
+  timeline?: TimelineStep[];
   transcript?: string;
   audio_url?: string | null;
 }
@@ -62,6 +71,7 @@ export interface ChatMessageItem {
   pending_confirmation?: TicketDraft | null;
   model_used?: string;
   latency_ms?: number;
+  timeline?: TimelineStep[];
   audio_url?: string | null;
   created_at?: string;
 }
@@ -109,6 +119,34 @@ export interface OverviewStats {
   agent_executions: number;
   blocked_security_events: number;
   avg_latency_ms: number;
+}
+
+export interface AnalyticsPayload {
+  by_intent: { intent: string; count: number; avg_latency_ms: number }[];
+  latency_trend: {
+    id: number;
+    intent: string;
+    route: string;
+    latency_ms: number;
+    status: string;
+    model_used: string;
+    created_at: string;
+  }[];
+  tickets_by_category: { category: string; status: string; count: number }[];
+  tickets_by_status: { status: string; count: number }[];
+  security_by_outcome: { outcome: string; count: number }[];
+  security_by_severity: { severity: string; count: number }[];
+  policies_by_category: { category: string; count: number; chunks: number }[];
+  voice_stats: { channel: string; conversations: number }[];
+  rag_metrics: { rag_queries: number; documents_total: number; chunks_total: number };
+  recent_activity: {
+    id: number;
+    event_type: string;
+    severity: string;
+    outcome: string;
+    reason: string;
+    created_at: string;
+  }[];
 }
 
 export interface HealthStatus {

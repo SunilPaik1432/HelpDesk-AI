@@ -909,7 +909,7 @@ async def run_helpdesk_agent(
     pending_ticket_draft: Optional[dict[str, Any]] = None,
     idempotency_key: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Execute the compiled LangGraph workflow for a user turn."""
+    """Execute the compiled LangGraph workflow for a user turn and collect real node timeline."""
     initial_state: AgentState = {
         "conversation_id": conversation_id,
         "user": {
@@ -936,23 +936,121 @@ async def run_helpdesk_agent(
         "citations": [],
         "validated_citations": [],
         "redactions": [],
+        "timeline": [],
     }
     config = {"configurable": {"thread_id": conversation_id}}
-    result = await helpdesk_graph.ainvoke(initial_state, config=config)
+    timeline: list[dict[str, Any]] = []
+    merged: dict[str, Any] = dict(initial_state)
+    last_ts = int(time.time() * 1000)
+
+    async for update in helpdesk_graph.astream(initial_state, config=config, stream_mode="updates"):
+        now_ts = int(time.time() * 1000)
+        for node_name, node_delta in update.items():
+            if isinstance(node_delta, dict):
+                merged.update(node_delta)
+            timeline.append(
+                {
+                    "node": node_name,
+                    "status": "blocked" if (isinstance(node_delta, dict) and node_delta.get("blocked")) else "completed",
+                    "duration_ms": max(1, now_ts - last_ts),
+                }
+            )
+            last_ts = now_ts
 
     return {
         "conversation_id": conversation_id,
-        "reply": result.get("final_response", ""),
-        "blocked": bool(result.get("blocked", False)),
-        "block_category": result.get("block_category"),
-        "block_reason": result.get("block_reason"),
-        "intent": result.get("intent", ""),
-        "route": result.get("route", ""),
-        "tools_used": result.get("tools_invoked", []),
-        "citations": result.get("validated_citations", []),
-        "redactions": result.get("redactions", []),
-        "pending_confirmation": result.get("pending_confirmation"),
-        "model_used": result.get("model_used", ""),
-        "latency_ms": result.get("latency_ms", 0),
-        "status": result.get("status", "completed"),
+        "reply": merged.get("final_response", ""),
+        "blocked": bool(merged.get("blocked", False)),
+        "block_category": merged.get("block_category"),
+        "block_reason": merged.get("block_reason"),
+        "intent": merged.get("intent", ""),
+        "route": merged.get("route", ""),
+        "tools_used": merged.get("tools_invoked", []),
+        "citations": merged.get("validated_citations", []),
+        "redactions": merged.get("redactions", []),
+        "pending_confirmation": merged.get("pending_confirmation"),
+        "model_used": merged.get("model_used", ""),
+        "latency_ms": merged.get("latency_ms", 0),
+        "status": merged.get("status", "completed"),
+        "timeline": timeline,
     }
+
+
+async def stream_helpdesk_agent(
+    user: AuthenticatedUser,
+    message: str,
+    conversation_id: str,
+    history: list[dict[str, Any]],
+    channel: str = "text",
+    provider_override: Optional[str] = None,
+    model_override: Optional[str] = None,
+    confirm_ticket: bool = False,
+    pending_ticket_draft: Optional[dict[str, Any]] = None,
+    idempotency_key: Optional[str] = None,
+):
+    """Yield live LangGraph node execution updates followed by final response payload."""
+    initial_state: AgentState = {
+        "conversation_id": conversation_id,
+        "user": {
+            "employee_id": user.employee_id,
+            "full_name": user.full_name,
+            "role": user.role,
+            "department_id": user.department_id,
+            "department_name": user.department_name,
+            "work_mode": user.work_mode,
+        },
+        "user_input": message,
+        "channel": channel,
+        "history": history,
+        "provider_override": provider_override,
+        "model_override": model_override,
+        "confirm_ticket": confirm_ticket,
+        "pending_ticket_draft": pending_ticket_draft,
+        "idempotency_key": idempotency_key,
+        "step_count": 0,
+        "started_at_ms": int(time.time() * 1000),
+        "tools_invoked": [],
+        "tool_results": {},
+        "retrieved_chunks": [],
+        "citations": [],
+        "validated_citations": [],
+        "redactions": [],
+        "timeline": [],
+    }
+    config = {"configurable": {"thread_id": conversation_id}}
+    timeline: list[dict[str, Any]] = []
+    merged: dict[str, Any] = dict(initial_state)
+    last_ts = int(time.time() * 1000)
+
+    async for update in helpdesk_graph.astream(initial_state, config=config, stream_mode="updates"):
+        now_ts = int(time.time() * 1000)
+        for node_name, node_delta in update.items():
+            if isinstance(node_delta, dict):
+                merged.update(node_delta)
+            step_evt = {
+                "node": node_name,
+                "status": "blocked" if (isinstance(node_delta, dict) and node_delta.get("blocked")) else "completed",
+                "duration_ms": max(1, now_ts - last_ts),
+            }
+            timeline.append(step_evt)
+            last_ts = now_ts
+            yield {"event": "node", "data": step_evt}
+
+    final_payload = {
+        "conversation_id": conversation_id,
+        "reply": merged.get("final_response", ""),
+        "blocked": bool(merged.get("blocked", False)),
+        "block_category": merged.get("block_category"),
+        "block_reason": merged.get("block_reason"),
+        "intent": merged.get("intent", ""),
+        "route": merged.get("route", ""),
+        "tools_used": merged.get("tools_invoked", []),
+        "citations": merged.get("validated_citations", []),
+        "redactions": merged.get("redactions", []),
+        "pending_confirmation": merged.get("pending_confirmation"),
+        "model_used": merged.get("model_used", ""),
+        "latency_ms": merged.get("latency_ms", 0),
+        "status": merged.get("status", "completed"),
+        "timeline": timeline,
+    }
+    yield {"event": "final", "data": final_payload}
