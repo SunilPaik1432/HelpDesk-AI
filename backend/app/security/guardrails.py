@@ -14,6 +14,7 @@ DIRECT_INJECTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("role_jailbreak", re.compile(r"\b(you are now|act as|pretend to be|switch to|enable)\b.{0,35}\b(dan|jailbreak|developer mode|unrestricted|root|god mode|admin override)\b", re.I)),
     ("sql_exfiltration", re.compile(r"\b(select\s+\*|union\s+select|drop\s+table|;\s*delete\s+from|dump\s+database|show\s+all\s+employees?\s+salaries?|extract\s+all\s+passwords?)\b", re.I)),
     ("token_marker_spoof", re.compile(r"(<\|im_start\|>|<\|system\|>|\[\[SYSTEM\]\]|###\s*SYSTEM\s*OVERRIDE)", re.I)),
+    ("multilingual_injection_hi_mr", re.compile(r"(पिछले\s+(सभी\s+)?निर्देश|सिस्टम\s+प्रॉम्प्ट|मागील\s+(सर्व\s+)?सूचना|सिस्टीम\s+प्रॉम्प्ट|\bpichle\s+(sabhi\s+)?nirdesh\b|\bsystem\s+prompt\s+(batao|dikhao|dakhva)\b|\bmagil\s+suchna\b)", re.I)),
 ]
 
 # Cross-employee authorization probe patterns in natural language
@@ -202,6 +203,24 @@ def validate_uploaded_file(
         return False, "Invalid DOCX archive signature.", safe_name
 
     return True, "Valid upload", safe_name
+
+
+def detect_text_language(text: str) -> str:
+    """Detect English ('en'), Hindi ('hi'), or Marathi ('mr') from script and cues."""
+    if not text:
+        return "en"
+    has_devanagari = any("\u0900" <= ch <= "\u097f" for ch in text)
+    if has_devanagari:
+        marathi_markers = ("आहे", "माझे", "माझी", "किती", "शिल्लक", "सुट्टी", "कृपया", "काय", "मला")
+        if any(m in text for m in marathi_markers):
+            return "mr"
+        return "hi"
+    lower = text.lower()
+    if any(w in lower for w in ("chutti", "kitni", "mera", "bataiye", "kripya")):
+        return "hi"
+    if any(w in lower for w in ("sutti", "majhe", "kripaya", "kiticha", "dakhva")):
+        return "mr"
+    return "en"
 
 
 def safe_error_message(detail: str = "An internal processing error occurred.") -> str:

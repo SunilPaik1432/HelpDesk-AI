@@ -17,9 +17,13 @@ import {
   Settings,
   LogOut,
   Menu,
+  Search,
+  Bell,
 } from "lucide-react";
-import type { UserProfile } from "@/lib/types";
+import { apiFetch } from "@/lib/api";
+import type { AnalyticsPayload, UserProfile } from "@/lib/types";
 import { AmbientBackdrop, HelpDeskLogo } from "./BrandAndEffects";
+import { CommandPalette } from "./CommandPalette";
 import { LoginView } from "./LoginView";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { OverviewPanel } from "./OverviewAndAnalytics";
@@ -97,7 +101,11 @@ export function HelpDeskDashboard() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [activeTab, setActiveTab] = useState("overview");
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const [lastAgentPath, setLastAgentPath] = useState<string[]>([]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<{ id: number; event_type: string; reason: string; outcome: string }[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
@@ -112,6 +120,27 @@ export function HelpDeskDashboard() {
       }
     }
   }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      } else if (e.key === "Escape") {
+        setPaletteOpen(false);
+        setNotifOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    apiFetch<AnalyticsPayload>("/api/admin/analytics?days=7", {}, token)
+      .then((res) => setNotifications((res.recent_activity || []).slice(0, 5)))
+      .catch(() => {});
+  }, [token, refreshKey]);
 
   function handleLogin(newToken: string, newUser: UserProfile) {
     setToken(newToken);
@@ -134,9 +163,23 @@ export function HelpDeskDashboard() {
     return <LoginView onLogin={handleLogin} />;
   }
 
+  const alertCount = notifications.filter((n) => n.outcome === "BLOCKED").length;
+
   return (
     <div className="relative min-h-screen flex overflow-x-hidden">
       <AmbientBackdrop />
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        token={token}
+        navItems={NAV_ITEMS}
+        onNavigate={(tab) => setActiveTab(tab)}
+        onOpenConversation={(cid) => {
+          setActiveConvId(cid);
+          setActiveTab("chat");
+        }}
+      />
 
       {mobileMenuOpen && (
         <div
@@ -158,7 +201,7 @@ export function HelpDeskDashboard() {
           </div>
         </div>
 
-        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+        <nav className="flex-1 overflow-y-auto p-3 space-y-1" aria-label="Main navigation">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -202,7 +245,7 @@ export function HelpDeskDashboard() {
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0 z-10">
-        <header className="h-16 glass-panel border-b px-4 lg:px-6 flex items-center justify-between gap-3">
+        <header className="h-16 glass-panel border-b px-4 lg:px-6 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -217,7 +260,52 @@ export function HelpDeskDashboard() {
             </h1>
           </div>
 
-          <ThemeSwitcher compact />
+          <div className="flex items-center gap-2 relative">
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Open command palette"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl glass-panel text-xs text-slate-500 dark:text-slate-300 hover:border-blue-500/60"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Search / Jump...</span>
+              <kbd className="hidden sm:inline px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-[10px] font-mono">
+                Ctrl+K
+              </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setNotifOpen((v) => !v)}
+              aria-label="Notifications"
+              className="relative p-2 rounded-xl glass-panel hover:border-blue-500/60"
+            >
+              <Bell className="w-4 h-4" />
+              {alertCount > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+                  {alertCount}
+                </span>
+              )}
+            </button>
+
+            {notifOpen && (
+              <div className="absolute right-0 top-12 w-80 rounded-2xl glass-panel shadow-xl p-3 space-y-2 z-40">
+                <p className="text-xs font-semibold">Recent Security &amp; System Events</p>
+                {notifications.map((n) => (
+                  <div key={n.id} className="text-[11px] p-2 rounded-xl bg-slate-500/10 space-y-0.5">
+                    <div className="flex justify-between font-mono">
+                      <span className="font-semibold">{n.event_type}</span>
+                      <span>{n.outcome}</span>
+                    </div>
+                    <p className="text-slate-500 truncate">{n.reason}</p>
+                  </div>
+                ))}
+                {notifications.length === 0 && <p className="text-xs text-slate-500">No recent alerts.</p>}
+              </div>
+            )}
+
+            <ThemeSwitcher compact />
+          </div>
         </header>
 
         <main className="flex-1 p-4 lg:p-6 overflow-y-auto transition-opacity duration-200">
@@ -226,6 +314,7 @@ export function HelpDeskDashboard() {
               token={token}
               user={user}
               refreshKey={refreshKey}
+              lastAgentPath={lastAgentPath}
               onNavigate={(tab) => setActiveTab(tab)}
             />
           )}
@@ -236,6 +325,7 @@ export function HelpDeskDashboard() {
               conversationId={activeConvId}
               onConversationChange={(id) => setActiveConvId(id || null)}
               onDataChanged={() => setRefreshKey((k) => k + 1)}
+              onAgentPathUpdate={(path) => setLastAgentPath(path)}
             />
           )}
           {activeTab === "voice" && (

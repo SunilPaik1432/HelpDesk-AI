@@ -270,3 +270,118 @@ async def test_real_regression_natural_employee_queries_and_multiturn():
         assert "10" in t2["reply"]
     finally:
         await stop_mcp_session()
+
+
+@pytest.mark.asyncio
+async def test_real_persistent_memory_hybrid_rag_itsm_and_exports():
+    _require_real_infra()
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.security.auth import create_access_token
+    from app.rag.indexer import get_document_preview
+    from app.rag.retriever import search_policy_chunks
+
+    user = authenticate_demo_employee("E102", "demo1234")
+    admin = authenticate_demo_employee("E105", "demo1234")
+    assert user is not None and admin is not None
+
+    # 1. Persistent LangGraph checkpointing in PostgreSQL
+    conv_id = f"ckpt-{uuid.uuid4().hex[:8]}"
+    await start_mcp_session()
+    try:
+        out = await run_helpdesk_agent(
+            user=user,
+            message="How many leave days does E102 have left?",
+            conversation_id=conv_id,
+            history=[],
+        )
+        assert out["agent_path"] == ["security_agent", "supervisor_agent", "hr_agent"]
+    finally:
+        await stop_mcp_session()
+
+    with db_session(register_vec=False) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) AS cnt FROM langgraph_checkpoints WHERE thread_id = %s",
+                (f"E102:{conv_id}",),
+            )
+            assert cur.fetchone()["cnt"] >= 1
+
+    # 2. Hybrid RAG (vector + PostgreSQL FTS) + Document Preview + RAG Eval logging
+    rag_res = search_policy_chunks("annual leave carryover", category="HR", file_type="txt")
+    assert rag_res["found"] is True
+    assert rag_res["retrieval_ms"] >= 1
+    doc_id = rag_res["chunks"][0]["document_id"]
+    preview = get_document_preview(doc_id)
+    assert preview is not None
+    assert len(preview["chunks"]) >= 1
+    assert len(preview["versions"]) >= 1
+
+    # 3. API checks: conversation search/summarize/delete, ticket SLA/escalation/comments, CSV/PDF exports
+    headers_e102 = {"Authorization": f"Bearer {create_access_token(user)}"}
+    headers_admin = {"Authorization": f"Bearer {create_access_token(admin)}"}
+    client = TestClient(app)
+
+    # Create & persist conversation via /api/chat
+    c_res = client.post("/api/chat", headers=headers_e102, json={"message": "How many leave days does E102 have left?"})
+    assert c_res.status_code == 200
+    cid = c_res.json()["conversation_id"]
+
+    # Search, summarize, and delete conversation
+    assert client.get(f"/api/conversations?q=leave", headers=headers_e102).status_code == 200
+    assert client.post(f"/api/conversations/{cid}/summarize", headers=headers_e102).status_code == 200
+    assert client.delete(f"/api/conversations/{cid}", headers=headers_e102).status_code == 200
+
+    # Cross-user memory isolation check: E102 cannot read E105's memory or tickets
+    t_admin_create = client.post(
+        "/api/tickets",
+        headers=headers_admin,
+        json={
+            "category": "IT",
+            "priority": "High",
+            "subject": "Admin isolation ticket test",
+            "description": "Created by E105 to verify E102 cannot modify or read it.",
+            "confirmed": True,
+        },
+    )
+    assert t_admin_create.status_code == 200
+    admin_tid = t_admin_create.json()["ticket"]["ticket_id"]
+
+    assert client.get(f"/api/tickets/{admin_tid}", headers=headers_e102).status_code == 403
+    assert client.patch(f"/api/tickets/{admin_tid}", headers=headers_e102, json={"escalated": True}).status_code == 403
+
+    # Admin updates status, E102 creates own ticket, escalates & comments
+    t_e102 = client.post(
+        "/api/tickets",
+        headers=headers_e102,
+        json={
+            "category": "Network / VPN",
+            "priority": "High",
+            "subject": "E102 SLA escalation test ticket",
+            "description": "Testing SLA hours, human escalation, and ticket comments.",
+            "confirmed": True,
+        },
+    ).json()["ticket"]
+    e102_tid = t_e102["ticket_id"]
+    assert t_e102["sla_hours"] == 4
+
+    esc = client.patch(f"/api/tickets/{e102_tid}", headers=headers_e102, json={"escalated": True})
+    assert esc.status_code == 200
+    assert esc.json()["ticket"]["escalated"] is True
+
+    cmt = client.post(f"/api/tickets/{e102_tid}/comments", headers=headers_e102, json={"comment": "Escalating due to VPN outage."})
+    assert cmt.status_code == 200
+
+    # CSV and PDF report exports
+    csv_r = client.get("/api/admin/export/csv?days=30", headers=headers_e102)
+    assert csv_r.status_code == 200
+    assert "text/csv" in csv_r.headers["content-type"]
+
+    pdf_r = client.get("/api/admin/export/pdf?days=30", headers=headers_e102)
+    assert pdf_r.status_code == 200
+    assert pdf_r.content.startswith(b"%PDF-")
+
+    # Cleanup synthetic test tickets
+    with db_session(register_vec=False) as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM support_tickets WHERE ticket_id IN (%s, %s)", (admin_tid, e102_tid))

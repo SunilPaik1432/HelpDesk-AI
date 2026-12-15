@@ -17,6 +17,9 @@ import {
   ChevronUp,
   Clock,
   Sparkles,
+  ThumbsUp,
+  ThumbsDown,
+  GitBranch,
 } from "lucide-react";
 import { apiFetch, getApiBase } from "@/lib/api";
 import { SafeMarkdown } from "@/lib/markdown";
@@ -35,6 +38,7 @@ interface ChatPanelProps {
   conversationId: string | null;
   onConversationChange: (id: string) => void;
   onDataChanged: () => void;
+  onAgentPathUpdate?: (path: string[]) => void;
 }
 
 const SAMPLE_PROMPTS = [
@@ -60,10 +64,12 @@ export function ChatPanel({
   conversationId,
   onConversationChange,
   onDataChanged,
+  onAgentPathUpdate,
 }: ChatPanelProps) {
   const { theme } = useTheme();
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [input, setInput] = useState("");
+  const [language, setLanguage] = useState<"auto" | "en" | "hi" | "mr">("auto");
   const [sending, setSending] = useState(false);
   const [liveNodes, setLiveNodes] = useState<TimelineStep[]>([]);
   const [lastIntent, setLastIntent] = useState<string>("policy_rag");
@@ -138,6 +144,7 @@ export function ChatPanel({
         body: JSON.stringify({
           message: trimmed,
           conversation_id: conversationId,
+          language,
           confirm_ticket: Boolean(opts?.confirmTicket),
           pending_ticket_draft: opts?.draft ?? pendingDraft,
           idempotency_key: opts?.confirmTicket ? `chat-${Date.now()}` : undefined,
@@ -181,6 +188,9 @@ export function ChatPanel({
         }
         setLastIntent(finalData.intent || "policy_rag");
         setPendingDraft(finalData.pending_confirmation || null);
+        if (finalData.agent_path && onAgentPathUpdate) {
+          onAgentPathUpdate(finalData.agent_path);
+        }
         setMessages((prev) => [
           ...prev,
           {
@@ -188,6 +198,8 @@ export function ChatPanel({
             content: finalData!.reply,
             citations: finalData!.citations,
             tools_used: finalData!.tools_used,
+            agent_path: finalData!.agent_path,
+            language: finalData!.language,
             blocked: finalData!.blocked,
             redactions: finalData!.redactions,
             pending_confirmation: finalData!.pending_confirmation,
@@ -238,6 +250,17 @@ export function ChatPanel({
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <select
+            aria-label="Chat language"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value as "auto" | "en" | "hi" | "mr")}
+            className="text-xs rounded-xl glass-panel px-2.5 py-1.5"
+          >
+            <option value="auto">Lang: Auto</option>
+            <option value="en">English</option>
+            <option value="hi">हिन्दी (Hindi)</option>
+            <option value="mr">मराठी (Marathi)</option>
+          </select>
           {lastUserPrompt && !sending && (
             <button
               type="button"
@@ -383,16 +406,50 @@ export function ChatPanel({
                         </span>
                       )}
                       {m.model_used && <span className="font-mono text-[10px]">{m.model_used}</span>}
+                      {m.agent_path && m.agent_path.length > 0 && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-500/10 text-violet-600 dark:text-violet-300 font-mono text-[10px]">
+                          <GitBranch className="w-3 h-3" />
+                          {m.agent_path.join(" → ")}
+                        </span>
+                      )}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => copyReply(idx, m.content)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800"
-                    >
-                      {copiedIdx === idx ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-                      <span>{copiedIdx === idx ? "Copied" : "Copy"}</span>
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {conversationId && (
+                        <>
+                          <button
+                            type="button"
+                            aria-label="Positive feedback"
+                            onClick={() => {
+                              setMessages((prev) => prev.map((it, i) => (i === idx ? { ...it, feedback: 1 } : it)));
+                              apiFetch("/api/chat/feedback", { method: "POST", body: JSON.stringify({ conversation_id: conversationId, rating: 1 }) }, token).catch(() => {});
+                            }}
+                            className={`p-1 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800 ${m.feedback === 1 ? "text-emerald-500" : ""}`}
+                          >
+                            <ThumbsUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Negative feedback"
+                            onClick={() => {
+                              setMessages((prev) => prev.map((it, i) => (i === idx ? { ...it, feedback: -1 } : it)));
+                              apiFetch("/api/chat/feedback", { method: "POST", body: JSON.stringify({ conversation_id: conversationId, rating: -1 }) }, token).catch(() => {});
+                            }}
+                            className={`p-1 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800 ${m.feedback === -1 ? "text-rose-500" : ""}`}
+                          >
+                            <ThumbsDown className="w-3 h-3" />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => copyReply(idx, m.content)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800"
+                      >
+                        {copiedIdx === idx ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedIdx === idx ? "Copied" : "Copy"}</span>
+                      </button>
+                    </div>
                   </div>
 
                   {expandedTools[idx] && m.timeline && m.timeline.length > 0 && (

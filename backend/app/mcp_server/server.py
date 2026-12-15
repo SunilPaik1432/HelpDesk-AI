@@ -235,20 +235,27 @@ def get_assigned_it_assets(
 
 
 @mcp.tool()
-def search_policies(query: str, top_k: int = 4) -> dict:
-    """Search HR and IT policy documents in pgvector and return grounded excerpts with citations."""
+def search_policies(query: str, top_k: int = 4, category: Optional[str] = None, file_type: Optional[str] = None) -> dict:
+    """Search HR and IT policy documents via hybrid pgvector + PostgreSQL FTS and return citations."""
     try:
         from app.rag.retriever import search_policy_chunks
 
         cleaned = (query or "").strip()
         if not cleaned:
             return {"ok": False, "error": "Search query cannot be empty."}
-        res = search_policy_chunks(query=cleaned, top_k=max(1, min(top_k, 8)))
+        res = search_policy_chunks(
+            query=cleaned,
+            top_k=max(1, min(top_k, 8)),
+            category=category,
+            file_type=file_type,
+        )
         return {
             "ok": True,
             "found": res["found"],
             "chunks": res["chunks"],
             "citations": res["citations"],
+            "retrieval_ms": res["retrieval_ms"],
+            "confidence": res["confidence"],
         }
     except Exception as exc:
         logger.exception("search_policies failed")
@@ -335,15 +342,21 @@ def create_ticket(
                     }
 
                 ticket_id = f"HD-2026-{uuid.uuid4().hex[:6].upper()}"
+                sla_hours = {"Urgent": 2, "High": 4, "Medium": 24, "Low": 48}.get(priority, 24)
                 cur.execute(
                     """
                     INSERT INTO support_tickets (
                         ticket_id, employee_id, category, priority, subject,
-                        description, status, assigned_team, idempotency_key, content_hash
+                        description, status, assigned_team, idempotency_key, content_hash,
+                        sla_hours, due_at
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, 'Open', %s, %s, %s)
+                    VALUES (
+                        %s, %s, %s, %s, %s, %s, 'Open', %s, %s, %s,
+                        %s, NOW() + (%s * INTERVAL '1 hour')
+                    )
                     RETURNING ticket_id, employee_id, category, priority, subject,
-                              description, status, assigned_team, created_at::text AS created_at
+                              description, status, assigned_team, sla_hours,
+                              due_at::text AS due_at, created_at::text AS created_at
                     """,
                     (
                         ticket_id,
@@ -355,6 +368,8 @@ def create_ticket(
                         assigned_team,
                         idem_key,
                         content_hash,
+                        sla_hours,
+                        sla_hours,
                     ),
                 )
                 created = dict(cur.fetchone())

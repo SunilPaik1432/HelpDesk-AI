@@ -14,20 +14,25 @@ import {
   User,
   Activity,
   TrendingUp,
+  Download,
+  ThumbsUp,
 } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, getApiBase } from "@/lib/api";
 import type { AnalyticsPayload, HealthStatus, OverviewStats, UserProfile } from "@/lib/types";
+import { AgentNetworkDiagram } from "./AgentNetworkDiagram";
 import { TiltCard } from "./BrandAndEffects";
 
 export function OverviewPanel({
   token,
   user,
   refreshKey,
+  lastAgentPath = [],
   onNavigate,
 }: {
   token: string;
   user: UserProfile;
   refreshKey: number;
+  lastAgentPath?: string[];
   onNavigate: (tab: string) => void;
 }) {
   const [stats, setStats] = useState<OverviewStats | null>(null);
@@ -37,7 +42,7 @@ export function OverviewPanel({
   useEffect(() => {
     apiFetch<OverviewStats>("/api/admin/overview", {}, token).then(setStats).catch(() => {});
     apiFetch<HealthStatus>("/api/health").then(setHealth).catch(() => {});
-    apiFetch<AnalyticsPayload>("/api/admin/analytics", {}, token).then(setAnalytics).catch(() => {});
+    apiFetch<AnalyticsPayload>("/api/admin/analytics?days=30", {}, token).then(setAnalytics).catch(() => {});
   }, [token, refreshKey]);
 
   const cards = [
@@ -48,10 +53,10 @@ export function OverviewPanel({
   ];
 
   const quickActions = [
-    { id: "chat", title: "AI Helpdesk Chat", desc: "Ask grounded HR/IT questions with citations", icon: MessageSquareText },
-    { id: "voice", title: "Voice Assistant", desc: "Speak with local Whisper STT & WAV playback", icon: Mic },
+    { id: "chat", title: "AI Helpdesk Chat", desc: "Multi-agent HR & IT chat with citations", icon: MessageSquareText },
+    { id: "voice", title: "Voice Assistant", desc: "Multilingual Whisper STT & WAV playback", icon: Mic },
     { id: "employee", title: "Profile & Leave", desc: "Inspect live MCP leave & department data", icon: User },
-    { id: "tickets", title: "Support Tickets", desc: "Open, confirm & track support requests", icon: Ticket },
+    { id: "tickets", title: "Ticket Kanban", desc: "SLA tracking, escalation & comments", icon: Ticket },
   ];
 
   return (
@@ -60,7 +65,7 @@ export function OverviewPanel({
         <div className="space-y-1">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-blue-600 dark:text-cyan-300">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            Live Workspace Session
+            Live Multi-Agent Session
           </span>
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Welcome back, {user.full_name}</h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">
@@ -100,6 +105,8 @@ export function OverviewPanel({
           </TiltCard>
         ))}
       </div>
+
+      <AgentNetworkDiagram activePath={lastAgentPath} />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {quickActions.map((qa) => {
@@ -190,12 +197,29 @@ export function OverviewPanel({
 }
 
 export function AnalyticsPanel({ token }: { token: string }) {
+  const [days, setDays] = useState<number>(30);
   const [data, setData] = useState<AnalyticsPayload | null>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   useEffect(() => {
-    apiFetch<AnalyticsPayload>("/api/admin/analytics", {}, token).then(setData).catch(() => {});
-  }, [token]);
+    apiFetch<AnalyticsPayload>(`/api/admin/analytics?days=${days}`, {}, token)
+      .then(setData)
+      .catch(() => {});
+  }, [token, days]);
+
+  async function downloadReport(kind: "csv" | "pdf") {
+    const res = await fetch(`${getApiBase()}/api/admin/export/${kind}?days=${days}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `helpdesk_analytics_${days}d.${kind}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   if (!data) {
     return (
@@ -221,6 +245,43 @@ export function AnalyticsPanel({ token }: { token: string }) {
 
   return (
     <div className="space-y-6">
+      <div className="rounded-2xl glass-panel p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs">
+          <span className="font-semibold text-slate-500">Date Range:</span>
+          {[7, 30, 90].map((d) => (
+            <button
+              key={d}
+              type="button"
+              onClick={() => setDays(d)}
+              className={`px-3 py-1.5 rounded-xl font-medium ${
+                days === d ? "bg-blue-600 text-white" : "glass-panel hover:bg-slate-200/50 dark:hover:bg-slate-800"
+              }`}
+            >
+              Last {d}d
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => downloadReport("csv")}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl glass-panel text-xs font-medium hover:border-blue-500/60"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadReport("pdf")}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export PDF
+          </button>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="rounded-2xl glass-panel p-6 space-y-3">
           <div className="flex items-center justify-between">
@@ -269,9 +330,9 @@ export function AnalyticsPanel({ token }: { token: string }) {
         <div className="rounded-2xl glass-panel p-6 space-y-3">
           <h3 className="font-semibold text-base flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-indigo-500" />
-            Agent Runs by Intent
+            Agent Runs by Intent &amp; Model Comparison
           </h3>
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {data.by_intent.map((row) => (
               <div key={row.intent} className="space-y-1 text-xs">
                 <div className="flex justify-between">
@@ -286,8 +347,18 @@ export function AnalyticsPanel({ token }: { token: string }) {
                 </div>
               </div>
             ))}
-            {data.by_intent.length === 0 && <p className="text-xs text-slate-500">No executions recorded.</p>}
           </div>
+          {(data.model_performance || []).length > 0 && (
+            <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800 space-y-1 text-xs">
+              <p className="font-semibold text-slate-500 uppercase text-[10px]">Model Performance</p>
+              {data.model_performance!.map((m) => (
+                <div key={m.model_used} className="flex justify-between font-mono">
+                  <span className="truncate">{m.model_used}</span>
+                  <span>{m.count} runs ({m.avg_latency_ms} ms)</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -295,7 +366,7 @@ export function AnalyticsPanel({ token }: { token: string }) {
         <div className="rounded-2xl glass-panel p-6 space-y-3">
           <h3 className="font-semibold text-sm flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-emerald-500" />
-            RAG Knowledge Metrics
+            RAG Retrieval &amp; Grounding
           </h3>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="p-2.5 rounded-xl bg-slate-500/5">
@@ -307,8 +378,8 @@ export function AnalyticsPanel({ token }: { token: string }) {
               <p className="text-[11px] text-slate-500">Chunks</p>
             </div>
             <div className="p-2.5 rounded-xl bg-slate-500/5">
-              <p className="text-xl font-bold">{data.rag_metrics.rag_queries}</p>
-              <p className="text-[11px] text-slate-500">RAG Hits</p>
+              <p className="text-xl font-bold">{data.rag_metrics.avg_retrieval_ms ?? 0}ms</p>
+              <p className="text-[11px] text-slate-500">Avg FTS+Vec</p>
             </div>
           </div>
           <div className="space-y-1 text-xs pt-1">
@@ -324,7 +395,7 @@ export function AnalyticsPanel({ token }: { token: string }) {
         <div className="rounded-2xl glass-panel p-6 space-y-3">
           <h3 className="font-semibold text-sm flex items-center gap-2">
             <ShieldAlert className="w-4 h-4 text-amber-500" />
-            Security Outcomes &amp; Severity
+            Security &amp; Quality Feedback
           </h3>
           <div className="space-y-1.5 text-xs">
             {data.security_by_outcome.map((s) => (
@@ -334,25 +405,39 @@ export function AnalyticsPanel({ token }: { token: string }) {
               </div>
             ))}
           </div>
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {data.security_by_severity.map((sev) => (
-              <span key={sev.severity} className="text-[11px] px-2 py-0.5 rounded-full bg-slate-500/10">
-                {sev.severity}: {sev.count}
-              </span>
-            ))}
+          <div className="flex items-center justify-between text-xs pt-1">
+            <span className="inline-flex items-center gap-1 text-slate-500">
+              <ThumbsUp className="w-3.5 h-3.5 text-emerald-500" />
+              AI Feedback
+            </span>
+            <span className="font-mono">
+              +{data.feedback_summary?.positive ?? 0} / -{data.feedback_summary?.negative ?? 0}
+            </span>
           </div>
         </div>
 
         <div className="rounded-2xl glass-panel p-6 space-y-3">
           <h3 className="font-semibold text-sm flex items-center gap-2">
             <Mic className="w-4 h-4 text-violet-500" />
-            Tickets &amp; Channel Usage
+            SLA Compliance &amp; Channels
           </h3>
-          <div className="space-y-1.5 text-xs">
+          <div className="text-xs space-y-1.5">
+            <div className="flex justify-between py-1 border-b border-slate-200/50 dark:border-slate-800">
+              <span>Total Tickets / Escalated</span>
+              <span className="font-mono font-semibold">
+                {data.sla_compliance?.total ?? 0} / {data.sla_compliance?.escalated ?? 0}
+              </span>
+            </div>
+            <div className="flex justify-between py-1 border-b border-slate-200/50 dark:border-slate-800">
+              <span>SLA Breached</span>
+              <span className="font-mono font-semibold text-rose-500">
+                {data.sla_compliance?.breached ?? 0}
+              </span>
+            </div>
             {data.tickets_by_status.map((t) => (
-              <div key={t.status} className="flex justify-between py-1 border-b border-slate-200/50 dark:border-slate-800">
-                <span>Ticket: {t.status}</span>
-                <span className="font-mono font-semibold">{t.count}</span>
+              <div key={t.status} className="flex justify-between">
+                <span>Status: {t.status}</span>
+                <span className="font-mono">{t.count}</span>
               </div>
             ))}
           </div>

@@ -1,9 +1,10 @@
-"""Local Whisper speech-to-text using faster-whisper with PyAV 19+ / WAV decoding."""
+"""Local multilingual Whisper speech-to-text (English, Hindi, Marathi) via faster-whisper."""
 
+import re
 import threading
 import wave
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import av
 import numpy as np
@@ -17,6 +18,7 @@ class SpeechToTextError(RuntimeError):
 
 _MODEL_LOCK = threading.Lock()
 _MODEL_CACHE: dict[str, Any] = {}
+SUPPORTED_STT_LANGUAGES = {"en", "hi", "mr"}
 
 
 def _get_whisper_model():
@@ -35,7 +37,7 @@ def _get_whisper_model():
 
 
 def _decode_to_16k_mono_float32(audio_path: Path) -> np.ndarray:
-    """Decode WAV/WebM/MP3/OGG/M4A into 16kHz mono float32 PCM without metadata_errors incompatibility."""
+    """Decode WAV/WebM/MP3/OGG/M4A into 16kHz mono float32 PCM."""
     if audio_path.suffix.lower() == ".wav":
         with wave.open(str(audio_path), "rb") as wf:
             channels = wf.getnchannels()
@@ -75,22 +77,32 @@ def _decode_to_16k_mono_float32(audio_path: Path) -> np.ndarray:
     return np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
 
 
-def transcribe_audio_file(audio_path: Path) -> dict[str, Any]:
-    """Transcribe a local audio file (.wav, .webm, .mp3, .ogg, .m4a) via faster-whisper."""
+def _normalize_transcript(text: str) -> str:
+    cleaned = re.sub(r"\s+", " ", (text or "")).strip()
+    if cleaned and cleaned[0].isascii() and cleaned[0].isalpha():
+        cleaned = cleaned[0].upper() + cleaned[1:]
+    return cleaned
+
+
+def transcribe_audio_file(audio_path: Path, language: Optional[str] = None) -> dict[str, Any]:
+    """Transcribe audio locally via faster-whisper with optional manual language ('en','hi','mr')."""
     if not audio_path.exists() or audio_path.stat().st_size == 0:
         raise SpeechToTextError("Audio file is missing or empty.")
+
+    lang_arg = language.strip().lower() if language and language.strip().lower() in SUPPORTED_STT_LANGUAGES else None
 
     try:
         audio_pcm = _decode_to_16k_mono_float32(audio_path)
         if audio_pcm.size == 0:
             raise SpeechToTextError("Decoded audio contains no samples.")
         model = _get_whisper_model()
-        segments, info = model.transcribe(audio_pcm, beam_size=1, vad_filter=True)
+        segments, info = model.transcribe(audio_pcm, beam_size=1, vad_filter=True, language=lang_arg)
         text_parts = [seg.text.strip() for seg in segments if seg.text and seg.text.strip()]
-        transcript = " ".join(text_parts).strip()
+        transcript = _normalize_transcript(" ".join(text_parts))
         return {
             "transcript": transcript,
-            "language": getattr(info, "language", "en"),
+            "language": getattr(info, "language", lang_arg or "en"),
+            "language_probability": round(float(getattr(info, "language_probability", 0.0) or 0.0), 3),
             "duration_seconds": round(float(getattr(info, "duration", 0.0) or 0.0), 2),
         }
     except SpeechToTextError:

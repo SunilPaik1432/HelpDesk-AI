@@ -61,6 +61,8 @@ def log_agent_execution(
     conversation_id: Optional[str] = None,
     error_message: Optional[str] = None,
     model_used: Optional[str] = None,
+    agent_path: Optional[list[str]] = None,
+    language: str = "en",
 ) -> None:
     """Persist a LangGraph execution telemetry record."""
     try:
@@ -70,9 +72,10 @@ def log_agent_execution(
                     """
                     INSERT INTO agent_execution_logs (
                         conversation_id, employee_id, user_role, intent, route,
-                        tools_invoked, step_count, latency_ms, status, error_message, model_used
+                        tools_invoked, step_count, latency_ms, status, error_message,
+                        model_used, agent_path, language
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s, %s, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s, %s, %s, %s::jsonb, %s)
                     """,
                     (
                         conversation_id,
@@ -86,6 +89,8 @@ def log_agent_execution(
                         status,
                         error_message,
                         model_used,
+                        json.dumps(agent_path or []),
+                        language,
                     ),
                 )
     except Exception as exc:

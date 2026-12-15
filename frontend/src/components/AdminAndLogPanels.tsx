@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Activity, MessageSquare, Shield, Sliders } from "lucide-react";
+import { Activity, MessageSquare, Shield, Sliders, Trash2, Search, FileText } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import type { UserProfile } from "@/lib/types";
 import { ThemeSwitcher } from "./ThemeSwitcher";
@@ -14,48 +14,202 @@ export function ConversationHistoryPanel({
   onOpenConversation: (conversationId: string) => void;
 }) {
   const [conversations, setConversations] = useState<Record<string, string | number>[]>([]);
+  const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const [memRetention, setMemRetention] = useState(90);
+  const [autoSummarize, setAutoSummarize] = useState(true);
+  const [prefLang, setPrefLang] = useState("en");
+  const [memNotice, setMemNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    apiFetch<{ conversations: Record<string, string | number>[] }>("/api/conversations", {}, token)
+  function fetchList(searchQ = "") {
+    setLoading(true);
+    const qs = searchQ.trim() ? `?q=${encodeURIComponent(searchQ.trim())}` : "";
+    apiFetch<{ conversations: Record<string, string | number>[] }>(`/api/conversations${qs}`, {}, token)
       .then((res) => setConversations(res.conversations || []))
       .catch(() => {})
       .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    fetchList();
+    apiFetch<{ retention_days: number; auto_summarize: boolean; preferred_language: string }>("/api/memory/settings", {}, token)
+      .then((s) => {
+        setMemRetention(s.retention_days);
+        setAutoSummarize(s.auto_summarize);
+        setPrefLang(s.preferred_language);
+      })
+      .catch(() => {});
   }, [token]);
 
+  async function saveMemorySettings() {
+    setMemNotice(null);
+    try {
+      await apiFetch(
+        "/api/memory/settings",
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            retention_days: memRetention,
+            auto_summarize: autoSummarize,
+            preferred_language: prefLang,
+          }),
+        },
+        token,
+      );
+      setMemNotice("Memory retention settings saved to PostgreSQL.");
+    } catch {
+      setMemNotice("Unable to save settings.");
+    }
+  }
+
+  async function summarizeConv(id: string) {
+    try {
+      await apiFetch(`/api/conversations/${id}/summarize`, { method: "POST" }, token);
+      fetchList(query);
+    } catch {
+      // ignore
+    }
+  }
+
+  async function deleteConv(id: string) {
+    try {
+      await apiFetch(`/api/conversations/${id}`, { method: "DELETE" }, token);
+      setConversations((prev) => prev.filter((c) => String(c.conversation_id) !== id));
+    } catch {
+      // ignore
+    }
+  }
+
   return (
-    <div className="rounded-3xl glass-panel p-6 space-y-4">
-      <div className="flex items-center gap-2">
-        <MessageSquare className="w-5 h-5 text-blue-500" />
-        <h2 className="font-semibold text-base">Persisted Conversation History</h2>
-      </div>
-      {loading ? (
-        <div className="space-y-2">
-          {[1, 2, 3].map((n) => (
-            <div key={n} className="h-16 rounded-2xl skeleton" />
-          ))}
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {conversations.map((c) => (
-            <button
-              key={String(c.conversation_id)}
-              type="button"
-              onClick={() => onOpenConversation(String(c.conversation_id))}
-              className="w-full text-left rounded-2xl border border-slate-200/70 dark:border-slate-800 hover:border-blue-500/70 p-4 flex items-center justify-between gap-3 transition-colors"
-            >
-              <div>
-                <p className="font-medium text-sm">{String(c.title)}</p>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {String(c.employee_id)} &bull; {String(c.channel)} &bull; {String(c.message_count)} messages &bull; {String(c.updated_at)}
-                </p>
-              </div>
-              <span className="text-xs font-medium text-blue-600 dark:text-cyan-300">Resume &rarr;</span>
+    <div className="space-y-6">
+      <div className="rounded-3xl glass-panel p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <MessageSquare className="w-5 h-5 text-blue-500" />
+            <h2 className="font-semibold text-base">Persistent Conversation Memory</h2>
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              fetchList(query);
+            }}
+            className="flex gap-2"
+          >
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search conversations..."
+              className="rounded-xl border border-slate-300/70 dark:border-slate-700 bg-white/70 dark:bg-slate-950/70 px-3 py-1.5 text-xs"
+            />
+            <button type="submit" className="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-medium inline-flex items-center gap-1">
+              <Search className="w-3.5 h-3.5" />
+              Search
             </button>
-          ))}
-          {conversations.length === 0 && <p className="text-sm text-slate-500">No conversations recorded yet.</p>}
+          </form>
         </div>
-      )}
+
+        {loading ? (
+          <div className="space-y-2">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="h-16 rounded-2xl skeleton" />
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {conversations.map((c) => {
+              const cid = String(c.conversation_id);
+              return (
+                <div
+                  key={cid}
+                  className="rounded-2xl border border-slate-200/70 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onOpenConversation(cid)}
+                    className="text-left flex-1 min-w-0"
+                  >
+                    <p className="font-medium text-sm truncate hover:text-blue-600 dark:hover:text-cyan-300">{String(c.title)}</p>
+                    {Boolean(c.summary) && (
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">{String(c.summary)}</p>
+                    )}
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      {String(c.employee_id)} &bull; {String(c.channel)} &bull; {String(c.language || "en")} &bull; {String(c.message_count)} msgs &bull; {String(c.updated_at)}
+                    </p>
+                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => summarizeConv(cid)}
+                      className="px-2.5 py-1.5 rounded-xl glass-panel text-xs inline-flex items-center gap-1 hover:bg-slate-200/50 dark:hover:bg-slate-800"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      Summarize
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${cid}`}
+                      onClick={() => deleteConv(cid)}
+                      className="px-2.5 py-1.5 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-300 text-xs inline-flex items-center gap-1 hover:bg-rose-500/20"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+            {conversations.length === 0 && <p className="text-sm text-slate-500">No conversations match your filter.</p>}
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-3xl glass-panel p-6 space-y-4">
+        <h3 className="font-semibold text-base">Memory Retention &amp; Summarization Preferences</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+          <div>
+            <label className="block text-slate-500 mb-1">Retention Window (Days)</label>
+            <input
+              type="number"
+              min={7}
+              max={365}
+              value={memRetention}
+              onChange={(e) => setMemRetention(Number(e.target.value))}
+              className="w-full rounded-xl border border-slate-300/70 dark:border-slate-700 bg-white/70 dark:bg-slate-950/70 px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-500 mb-1">Preferred Language</label>
+            <select
+              value={prefLang}
+              onChange={(e) => setPrefLang(e.target.value)}
+              className="w-full rounded-xl border border-slate-300/70 dark:border-slate-700 bg-white/70 dark:bg-slate-950/70 px-3 py-2"
+            >
+              <option value="en">English</option>
+              <option value="hi">Hindi</option>
+              <option value="mr">Marathi</option>
+            </select>
+          </div>
+          <div className="flex items-end">
+            <label className="inline-flex items-center gap-2 py-2">
+              <input
+                type="checkbox"
+                checked={autoSummarize}
+                onChange={(e) => setAutoSummarize(e.target.checked)}
+              />
+              <span>Auto-summarize conversations</span>
+            </label>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={saveMemorySettings}
+          className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium"
+        >
+          Save Memory Settings
+        </button>
+        {memNotice && <p className="text-xs text-emerald-600">{memNotice}</p>}
+      </div>
     </div>
   );
 }

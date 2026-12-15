@@ -28,6 +28,9 @@ export function VoiceAssistantPanel({
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [micPermission, setMicPermission] = useState<"prompt" | "granted" | "denied">("prompt");
   const [transcript, setTranscript] = useState("");
+  const [language, setLanguage] = useState<"auto" | "en" | "hi" | "mr">("auto");
+  const [ttsSupport, setTtsSupport] = useState<Record<string, boolean>>({ en: true, hi: false, mr: false });
+  const [voiceHistory, setVoiceHistory] = useState<{ conversation_id: string; title: string; language: string; updated_at: string }[]>([]);
   const [response, setResponse] = useState<ChatResponse | null>(null);
   const [voices, setVoices] = useState<{ id: string; name: string }[]>([]);
   const [selectedVoice, setSelectedVoice] = useState("");
@@ -45,12 +48,17 @@ export function VoiceAssistantPanel({
   const waveRafRef = useRef<number>(0);
 
   useEffect(() => {
-    apiFetch<{ voices: { id: string; name: string }[] }>("/api/voice/voices", {}, token)
+    apiFetch<{ voices: { id: string; name: string }[]; tts_language_support?: Record<string, boolean> }>("/api/voice/voices", {}, token)
       .then((res) => {
         const list = res.voices || [];
         setVoices(list);
         if (list[0]) setSelectedVoice(list[0].id);
+        if (res.tts_language_support) setTtsSupport(res.tts_language_support);
       })
+      .catch(() => {});
+
+    apiFetch<{ conversations: { conversation_id: string; title: string; language: string; updated_at: string }[] }>("/api/voice/history", {}, token)
+      .then((res) => setVoiceHistory(res.conversations || []))
       .catch(() => {});
 
     if (navigator.permissions?.query) {
@@ -197,7 +205,8 @@ export function VoiceAssistantPanel({
     try {
       const fd = new FormData();
       fd.append("file", blob, filename);
-      const res = await apiFetch<{ transcript: string }>("/api/voice/transcribe", { method: "POST", body: fd }, token);
+      fd.append("language", language);
+      const res = await apiFetch<{ transcript: string; language?: string }>("/api/voice/transcribe", { method: "POST", body: fd }, token);
       setTranscript(res.transcript);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Local Whisper transcription failed.");
@@ -218,6 +227,7 @@ export function VoiceAssistantPanel({
           body: JSON.stringify({
             transcript,
             conversation_id: response?.conversation_id || null,
+            language,
             confirm_ticket: confirmTicket,
             pending_ticket_draft: confirmTicket ? response?.pending_confirmation : null,
             generate_audio: true,
@@ -337,6 +347,18 @@ export function VoiceAssistantPanel({
                 />
               </label>
 
+              <select
+                aria-label="Voice language"
+                value={language}
+                onChange={(e) => setLanguage(e.target.value as "auto" | "en" | "hi" | "mr")}
+                className="text-xs rounded-xl glass-panel px-3 py-2"
+              >
+                <option value="auto">Lang: Auto</option>
+                <option value="en">English (STT+TTS)</option>
+                <option value="hi">Hindi ({ttsSupport.hi ? "STT+TTS" : "STT+Text"})</option>
+                <option value="mr">Marathi ({ttsSupport.mr ? "STT+TTS" : "STT+Text"})</option>
+              </select>
+
               {voices.length > 0 && (
                 <select
                   aria-label="Voice selection"
@@ -420,6 +442,12 @@ export function VoiceAssistantPanel({
 
           <SafeMarkdown content={response.reply} />
 
+          {response.tts_note && (
+            <div className="rounded-xl bg-amber-500/10 border border-amber-400/40 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+              {response.tts_note}
+            </div>
+          )}
+
           {response.pending_confirmation && (
             <button
               type="button"
@@ -463,6 +491,20 @@ export function VoiceAssistantPanel({
               src={response.audio_url ? `${getApiBase()}${response.audio_url}` : undefined}
               className="flex-1 min-w-[220px]"
             />
+          </div>
+        </div>
+      )}
+
+      {voiceHistory.length > 0 && (
+        <div className="rounded-3xl glass-panel p-6 space-y-3">
+          <h3 className="font-semibold text-sm">Recent Voice Sessions</h3>
+          <div className="space-y-2 text-xs">
+            {voiceHistory.slice(0, 5).map((vh) => (
+              <div key={vh.conversation_id} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-500/5 border border-slate-200/50 dark:border-slate-800">
+                <span className="font-medium truncate">{vh.title}</span>
+                <span className="font-mono text-slate-500 shrink-0">{vh.language} &bull; {vh.updated_at}</span>
+              </div>
+            ))}
           </div>
         </div>
       )}

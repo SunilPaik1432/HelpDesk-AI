@@ -1,10 +1,11 @@
 # Product Overview — HelpDesk AI
 
-**HelpDesk AI** is an **Enterprise Agentic HR & IT Support Platform** designed to eliminate slow internal support queues while enforcing strict enterprise security, grounded policy citations, and deterministic access control.
+**HelpDesk AI** is an **Enterprise Agentic HR & IT Support Platform** built to automate internal employee support with grounded policy intelligence, deterministic authorization, persistent multi-agent memory, multilingual voice interaction, and full IT service management.
 
-## Core Capabilities
-1. **Grounded Policy Intelligence (pgvector RAG)**: Answers HR and IT policy questions across 14 indexed documents (`.txt`, `.pdf`, `.docx`) covering annual leave, sick leave, WFH, benefits, onboarding, data privacy, password/MFA, VPN, laptop lifecycle, software catalog, IT security, and incident reporting—always returning verifiable policy citations or an explicit insufficient-information refusal.
-2. **Real-Time Employee & Asset Self-Service (Official MCP)**: Connects an official Python MCP stdio server to PostgreSQL so authenticated employees can inspect their profile, leave balances, department/cost center, assigned laptops/security keys, and ticket statuses in real time.
-3. **Human-in-the-Loop Ticket Creation**: Drafts support tickets from natural language or voice, requires explicit confirmation before persisting to PostgreSQL, assigns unique `HD-2026-XXXXXX` IDs, and prevents accidental duplicate submissions.
-4. **Local-First Voice Assistant**: Records microphone audio in the browser, transcribes locally with `faster-whisper`, previews the transcript, enforces identical LangGraph security guardrails, and plays back locally synthesized WAV audio.
-5. **Security & Observability Dashboard**: Tracks every LangGraph run, MCP tool invocation, blocked prompt injection, unauthorized cross-employee probe, and PII redaction in live PostgreSQL audit tables.
+## Enterprise Capabilities
+1. **Multi-Agent Orchestration (`security`, `supervisor`, `hr`, `it`, `ticket`)**: Controlled LangGraph handoffs enforce least-privilege MCP tool allowlists, fast deterministic PostgreSQL queries, full execution timelines, and an interactive animated network topology in the dashboard.
+2. **Hybrid RAG + Document Lifecycle**: Indexes 14+ `.txt`, `.pdf`, and `.docx` HR/IT policies with PostgreSQL `pgvector` semantic similarity and `tsvector` keyword fusion, category/format filters, duplicate checksum detection, version history, document previews, and evaluation metrics.
+3. **Employee-Isolated Persistent Memory**: Checkpoints LangGraph workflows into PostgreSQL keyed by employee and conversation, supporting restart recovery, conversation search, AI summarization, deletion, and retention controls.
+4. **Enterprise Service Management (ITSM)**: Supports confirmation-before-creation, duplicate prevention, SLA deadlines, breach monitoring, Kanban status views, comments, human escalation, and full audit trails.
+5. **Multilingual Voice & Security Parity**: Transcribes English, Hindi, and Marathi voice requests locally with `faster-whisper`, enforces identical multilingual prompt-injection and RBAC guardrails, and plays local WAV TTS when supported voices are installed.
+6. **Observability, RBAC Exports & Premium UX**: Provides SLA, RAG, voice, security, and model analytics with admin-only CSV/PDF exports, response feedback, global `Ctrl+K` Command Palette, and 4 customizable themes (`Premium Light`, `Midnight Dark`, `Aurora`, `Christmas Winter`).

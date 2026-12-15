@@ -1,10 +1,10 @@
-"""Voice assistant routes: Whisper STT, LangGraph guardrails, and local TTS."""
+"""Multilingual voice assistant routes: Whisper STT, LangGraph guardrails, and local TTS."""
 
 import asyncio
 import uuid
 from pathlib import Path
 from typing import Any, Optional
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -13,9 +13,16 @@ from app.api.cache import api_cache
 from app.api.deps import enforce_rate_limit, get_current_user
 from app.api.routes.chat import load_conversation_history, persist_turn
 from app.config import AUDIO_DIR, UPLOADS_DIR
+from app.db.connection import db_session
 from app.security.auth import AuthenticatedUser
+from app.security.guardrails import detect_text_language
 from app.voice.stt import SpeechToTextError, transcribe_audio_file
-from app.voice.tts import TextToSpeechError, list_local_voices, synthesize_speech_to_wav
+from app.voice.tts import (
+    TextToSpeechError,
+    get_tts_language_support,
+    list_local_voices,
+    synthesize_speech_to_wav,
+)
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
 
@@ -26,6 +33,7 @@ MAX_AUDIO_BYTES = 15 * 1024 * 1024
 class VoiceRespondRequest(BaseModel):
     transcript: str = Field(..., min_length=1, max_length=2000)
     conversation_id: Optional[str] = Field(default=None, max_length=64)
+    language: Optional[str] = Field(default="auto", pattern="^(auto|en|hi|mr)$")
     provider: Optional[str] = Field(default=None, max_length=32)
     confirm_ticket: bool = False
     pending_ticket_draft: Optional[dict[str, Any]] = None
@@ -39,21 +47,50 @@ class TTSRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=1200)
     speech_rate: Optional[int] = Field(default=None, ge=90, le=320)
     voice_id: Optional[str] = Field(default=None, max_length=240)
+    language: str = Field(default="en", pattern="^(en|hi|mr)$")
 
 
 @router.get("/voices")
 async def get_available_voices(user: AuthenticatedUser = Depends(get_current_user)) -> dict:
-    """List local TTS voices installed on the host."""
+    """List actually installed local TTS voices and supported TTS/STT languages."""
     voices = await asyncio.to_thread(list_local_voices)
-    return {"voices": voices}
+    tts_support = await asyncio.to_thread(get_tts_language_support)
+    return {
+        "voices": voices,
+        "stt_languages": ["en", "hi", "mr"],
+        "tts_language_support": tts_support,
+    }
+
+
+@router.get("/history")
+async def get_voice_history(user: AuthenticatedUser = Depends(get_current_user)) -> dict:
+    """Return voice conversation history scoped strictly to the authenticated employee."""
+    with db_session(register_vec=False) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT c.conversation_id, c.title, c.language, c.updated_at::text AS updated_at,
+                       COUNT(m.id)::int AS message_count
+                FROM conversations c
+                LEFT JOIN conversation_messages m ON m.conversation_id = c.conversation_id
+                WHERE c.employee_id = %s AND c.channel = 'voice'
+                GROUP BY c.conversation_id
+                ORDER BY c.updated_at DESC
+                LIMIT 25
+                """,
+                (user.employee_id,),
+            )
+            rows = list(cur.fetchall())
+    return {"conversations": rows}
 
 
 @router.post("/transcribe")
 async def transcribe_voice(
     file: UploadFile = File(...),
+    language: Optional[str] = Form(default="auto"),
     user: AuthenticatedUser = Depends(enforce_rate_limit),
 ) -> dict:
-    """Transcribe microphone audio locally via faster-whisper."""
+    """Transcribe microphone audio locally via multilingual faster-whisper."""
     ext = Path(file.filename or "audio.webm").suffix.lower() or ".webm"
     if ext not in ALLOWED_AUDIO_EXTS:
         raise HTTPException(status_code=400, detail=f"Unsupported audio format '{ext}'.")
@@ -68,7 +105,8 @@ async def transcribe_voice(
     tmp_path = UPLOADS_DIR / f"voice_{user.employee_id}_{uuid.uuid4().hex[:10]}{ext}"
     tmp_path.write_bytes(raw)
     try:
-        result = await asyncio.to_thread(transcribe_audio_file, tmp_path)
+        lang_hint = None if (not language or language == "auto") else language
+        result = await asyncio.to_thread(transcribe_audio_file, tmp_path, lang_hint)
         if not result.get("transcript"):
             raise HTTPException(status_code=422, detail="No speech detected in audio recording.")
         return result
@@ -86,12 +124,18 @@ async def voice_respond(
     payload: VoiceRespondRequest,
     user: AuthenticatedUser = Depends(enforce_rate_limit),
 ) -> dict:
-    """Execute the exact same LangGraph agent & security guardrails for voice input, plus TTS."""
+    """Execute identical LangGraph agent & guardrails for multilingual voice input + TTS."""
     conv_id = payload.conversation_id or f"voice-{uuid.uuid4().hex[:12]}"
     try:
         history = load_conversation_history(conv_id, user.employee_id)
     except Exception:
         history = []
+
+    lang_override = (
+        payload.language
+        if payload.language and payload.language != "auto"
+        else detect_text_language(payload.transcript)
+    )
 
     agent_result = await run_helpdesk_agent(
         user=user,
@@ -99,6 +143,7 @@ async def voice_respond(
         conversation_id=conv_id,
         history=history,
         channel="voice",
+        language_override=lang_override,
         provider_override=payload.provider,
         confirm_ticket=payload.confirm_ticket,
         pending_ticket_draft=payload.pending_ticket_draft,
@@ -106,28 +151,40 @@ async def voice_respond(
     )
 
     try:
-        persist_turn(conv_id, user.employee_id, payload.transcript, agent_result, channel="voice")
+        persist_turn(
+            conv_id,
+            user.employee_id,
+            payload.transcript,
+            agent_result,
+            channel="voice",
+            language=agent_result.get("language", lang_override),
+        )
     except Exception:
         pass
     api_cache.invalidate_namespaces("overview", "analytics")
 
     audio_url = None
+    tts_note = None
     if payload.generate_audio and agent_result.get("reply"):
+        reply_lang = agent_result.get("language", "en")
         try:
             wav_path = await asyncio.to_thread(
                 synthesize_speech_to_wav,
                 agent_result["reply"],
                 payload.speech_rate,
                 payload.voice_id,
+                reply_lang,
             )
             audio_url = f"/api/voice/audio/{wav_path.name}"
-        except TextToSpeechError:
+        except TextToSpeechError as exc:
             audio_url = None
+            tts_note = str(exc)
 
     return {
         "transcript": payload.transcript,
         **agent_result,
         "audio_url": audio_url,
+        "tts_note": tts_note,
     }
 
 
@@ -143,10 +200,11 @@ async def generate_tts(
             payload.text,
             payload.speech_rate,
             payload.voice_id,
+            payload.language,
         )
         return {"audio_url": f"/api/voice/audio/{wav_path.name}"}
     except TextToSpeechError as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 @router.get("/audio/{filename}")
