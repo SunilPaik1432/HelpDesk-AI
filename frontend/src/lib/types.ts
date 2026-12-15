@@ -1,0 +1,132 @@
+export interface UserProfile {
+  employee_id: string;
+  full_name: string;
+  role: "employee" | "hr_admin" | "it_admin" | "admin";
+  department_id: string;
+  department_name: string;
+  work_mode: string;
+}
+
+export interface DemoAccount {
+  employee_id: string;
+  full_name: string;
+  role: string;
+  job_title: string;
+  department_name: string;
+  work_mode: string;
+}
+
+export interface Citation {
+  source: string;
+  title: string;
+  policy_code: string;
+  section: string;
+  score: number;
+}
+
+export interface TicketDraft {
+  employee_id: string;
+  category: string;
+  priority: "Low" | "Medium" | "High" | "Urgent";
+  subject: string;
+  description: string;
+}
+
+export interface ChatResponse {
+  conversation_id: string;
+  reply: string;
+  blocked: boolean;
+  block_category?: string | null;
+  block_reason?: string | null;
+  intent: string;
+  route: string;
+  tools_used: string[];
+  citations: Citation[];
+  redactions: string[];
+  pending_confirmation?: TicketDraft | null;
+  model_used: string;
+  latency_ms: number;
+  status: string;
+  transcript?: string;
+  audio_url?: string | null;
+}
+
+export interface ChatMessageItem {
+  id?: number;
+  role: "user" | "assistant";
+  content: string;
+  citations?: Citation[];
+  tools_used?: string[];
+  blocked?: boolean;
+  redactions?: string[];
+  pending_confirmation?: TicketDraft | null;
+  model_used?: string;
+  latency_ms?: number;
+  audio_url?: string | null;
+  created_at?: string;
+}
+
+export interface TicketItem {
+  ticket_id: string;
+  employee_id: string;
+  category: string;
+  priority: "Low" | "Medium" | "High" | "Urgent";
+  subject: string;
+  description: string;
+  status: string;
+  assigned_team: string;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface TicketHistoryItem {
+  actor_id: string;
+  action: string;
+  old_status: string | null;
+  new_status: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface PolicyDocument {
+  id: string;
+  title: string;
+  filename: string;
+  file_type: string;
+  category: string;
+  policy_code: string;
+  chunk_count: number;
+  uploaded_by: string;
+  status: string;
+  indexed_at: string;
+}
+
+export interface OverviewStats {
+  policy_documents: number;
+  indexed_chunks: number;
+  total_tickets: number;
+  open_tickets: number;
+  agent_executions: number;
+  blocked_security_events: number;
+  avg_latency_ms: number;
+}
+
+export interface HealthStatus {
+  status: string;
+  app: string;
+  database: {
+    connected: boolean;
+    pg_version: string | null;
+    pgvector_installed: boolean;
+    pgvector_version: string | null;
+    error?: string;
+  };
+  ollama: {
+    connected: boolean;
+    base_url: string;
+    chat_model: string;
+    embed_model: string;
+    available_models: string[];
+  };
+  mcp_transport: string;
+}

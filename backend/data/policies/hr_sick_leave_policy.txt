@@ -1,0 +1,18 @@
+POLICY ID: HR-POL-002
+TITLE: Sick Leave and Medical Absence Policy
+EFFECTIVE DATE: 2026-01-01
+DEPARTMENT: Human Resources
+OWNER: People Operations
+
+1. Sick Leave Allowance
+1.1 All full-time employees receive 12 paid sick leave days per calendar year, credited in full on January 1 (pro-rated for mid-year hires).
+1.2 Unused sick leave does not carry over into the next calendar year and is not eligible for cash payout.
+
+2. Notification and Documentation
+2.1 Employees must notify their direct manager and log the absence in the HR system within 2 hours of their scheduled shift start time.
+2.2 For absences of 1 to 2 consecutive days, self-certification is sufficient.
+2.3 For absences of 3 or more consecutive business days, a medical certificate from a licensed healthcare practitioner must be uploaded to HR within 48 hours of returning to work.
+
+3. Extended Medical Leave
+3.1 If an illness requires more than 12 days in a calendar year, employees may use available annual leave or apply for Short-Term Disability (STD) benefits through People Operations.
+3.2 Returning to work after hospitalization or surgery requires a medical fitness-for-duty clearance note.

@@ -1,0 +1,20 @@
+POLICY ID: HR-POL-004
+TITLE: Employee Benefits and Wellness Policy
+EFFECTIVE DATE: 2026-01-01
+DEPARTMENT: Human Resources
+OWNER: Total Rewards
+
+1. Health, Dental, and Vision Insurance
+1.1 Full-time employees are eligible for comprehensive medical, dental, and vision coverage starting on their first day of employment.
+1.2 The company covers 90% of the employee premium and 75% of dependent premiums (spouse and children up to age 26).
+
+2. Retirement Plan
+2.1 Employees may enroll in the 401(k) / retirement savings plan immediately upon hire.
+2.2 The company matches 100% of employee contributions up to 4% of base salary, with immediate 100% vesting.
+
+3. Learning and Wellness Stipends
+3.1 Every full-time employee receives an annual USD 1,500 Learning & Development budget for courses, certifications, books, and technical conferences, subject to manager pre-approval.
+3.2 Employees receive a monthly USD 75 wellness reimbursement covering gym memberships, fitness classes, or mental health subscriptions.
+
+4. Parental Leave
+4.1 Primary caregivers receive 16 weeks of 100% paid parental leave; secondary caregivers receive 8 weeks of 100% paid parental leave within 12 months of birth or adoption.

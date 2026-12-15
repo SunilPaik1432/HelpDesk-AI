@@ -1,0 +1,19 @@
+POLICY ID: HR-POL-003
+TITLE: Work From Home (WFH) and Hybrid Work Policy
+EFFECTIVE DATE: 2026-01-01
+DEPARTMENT: Human Resources
+OWNER: Workplace Operations
+
+1. Hybrid Schedule
+1.1 Standard hybrid employees are expected to work on-site at least 3 days per week (Tuesday, Wednesday, and Thursday are core collaboration days) and may work from home up to 2 days per week.
+1.2 Employees designated as Fully Remote in their employment contract are exempt from the 3-day on-site requirement.
+
+2. Temporary Remote Work Allowance
+2.1 With manager approval, hybrid employees may work remotely from an approved domestic location for up to 10 consecutive business days per quarter (for example, during family care or travel).
+2.2 Cross-border international remote work requires prior written approval from both Legal/Tax and Information Security at least 20 business days before travel.
+
+3. Workspace, Hours, and Security Requirements
+3.1 Employees working from home must maintain core availability between 10:00 AM and 4:00 PM in their assigned team time zone.
+3.2 All remote work must be conducted on company-issued laptops connected to the corporate VPN when accessing internal systems.
+3.3 Working from public unencrypted Wi-Fi without the corporate VPN active is strictly prohibited.
+3.4 Full-time hybrid and remote employees are eligible for a one-time USD 500 home office ergonomics stipend after completing their 90-day probation period.

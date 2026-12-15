@@ -1,0 +1,18 @@
+POLICY ID: IT-POL-002
+TITLE: Corporate VPN Access and Remote Network Policy
+EFFECTIVE DATE: 2026-01-01
+DEPARTMENT: Information Technology
+OWNER: Network Security Team
+
+1. Eligibility and Provisioning
+1.1 All permanent employees and authorized contractors with a managed company laptop receive standard corporate VPN access upon onboarding completion.
+1.2 Elevated VPN profiles (Production Infrastructure or Finance Vault VLANs) require an approved HelpDesk ticket with Department Head and Security Operations sign-off.
+
+2. Connection Requirements
+2.1 The corporate WireGuard/OpenVPN client must be enabled whenever accessing internal wikis, source repositories, HR portals, or staging databases from outside corporate offices.
+2.2 Devices must pass endpoint posture checks (OS patched within 30 days, disk encryption enabled, active EDR agent) before the VPN tunnel establishes.
+2.3 Split tunneling is disabled on corporate laptops; all traffic routes through the encrypted tunnel when VPN is active.
+
+3. Troubleshooting and Session Limits
+3.1 VPN sessions automatically time out after 12 hours of continuous connection or 30 minutes of inactivity, requiring MFA re-authentication.
+3.2 If VPN fails with certificate or posture errors, employees should verify system clock sync, confirm EDR is running, or file an IT Support ticket under category "Network / VPN".

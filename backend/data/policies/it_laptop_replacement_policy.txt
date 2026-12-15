@@ -1,0 +1,19 @@
+POLICY ID: IT-POL-003
+TITLE: Laptop Replacement, Hardware Refresh, and Asset Lifecycle Policy
+EFFECTIVE DATE: 2026-01-01
+DEPARTMENT: Information Technology
+OWNER: IT Asset Management (ITAM)
+
+1. Standard Hardware Refresh Cycle
+1.1 Corporate laptops are eligible for standard lifecycle replacement every 36 months (3 years) from the original deployment date.
+1.2 IT Asset Management sends automated refresh eligibility notices 30 days before the 36-month mark.
+
+2. Early Replacement for Damage, Theft, or Performance Issues
+2.1 Hardware defects covered under manufacturer warranty (battery swelling, display failure, motherboard fault) are repaired or swapped within 2 business days via IT loaner inventory.
+2.2 Accidental damage requires a HelpDesk ticket with incident details; repeated negligence (more than two accidental damage incidents in 12 months) requires manager review.
+2.3 Lost or stolen laptops must be reported as a Critical Security Incident within 1 hour so IT can trigger immediate remote wipe and revoke SSO tokens.
+2.4 Performance-based early upgrades (e.g., upgrading RAM for heavy ML/data workloads) require Engineering Director approval via an IT Hardware Request ticket.
+
+3. Return of Assets
+3.1 Employees receiving a replacement laptop must return the previous device within 10 business days via tracked courier or IT drop-off desk.
+3.2 Separating employees must return all company-owned IT assets (laptops, monitors, security keys, badges) on or before their final working day.

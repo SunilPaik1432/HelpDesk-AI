@@ -1,0 +1,17 @@
+POLICY ID: HR-POL-005
+TITLE: Employee Onboarding Policy and First-Week Checklist
+EFFECTIVE DATE: 2026-01-01
+DEPARTMENT: Human Resources
+OWNER: Talent & Onboarding
+
+1. Pre-Boarding (5 Business Days Before Start Date)
+1.1 People Operations triggers IT provisioning at least 5 business days prior to start date to prepare the corporate email, SSO account, and laptop shipment.
+1.2 New hires must complete identity verification and tax/payroll forms before Day 1.
+
+2. Day 1 to Week 1 Milestones
+2.1 Day 1 includes HR Orientation (9:30 AM), IT Account & MFA Setup (11:00 AM), and Manager Welcome (2:00 PM).
+2.2 Every new hire is paired with an Onboarding Buddy for their first 30 days.
+2.3 Mandatory compliance trainings (Information Security Awareness, Anti-Harassment, and Data Privacy Basics) must be completed within 14 calendar days of start date.
+
+3. Probation Period
+3.1 All new hires complete a 90-day onboarding and probation review period, with formal check-ins at Day 30, Day 60, and Day 90.

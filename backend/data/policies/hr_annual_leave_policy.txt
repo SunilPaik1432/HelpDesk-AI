@@ -1,0 +1,24 @@
+POLICY ID: HR-POL-001
+TITLE: Annual Leave and Paid Time Off (PTO) Policy
+EFFECTIVE DATE: 2026-01-01
+DEPARTMENT: Human Resources
+OWNER: Chief People Officer
+
+1. Eligibility and Entitlement
+1.1 Full-time permanent employees accrue 22 days of paid annual leave per calendar year (1.83 days per completed month of service).
+1.2 Part-time employees working at least 20 hours per week receive a pro-rated annual leave entitlement based on scheduled hours.
+1.3 Newly hired employees may begin using accrued annual leave after completing 30 calendar days of service.
+
+2. Carryover and Encashment
+2.1 Employees may carry over up to 5 unused annual leave days into the next calendar year.
+2.2 Carried-over leave must be used by March 31 of the following year, after which unused carryover days expire.
+2.3 Leave encashment is only permitted upon separation from the company for accrued, unused regular annual leave (excluding carried-over days).
+
+3. Requesting Annual Leave
+3.1 Leave requests of 1 to 3 consecutive business days must be submitted at least 5 business days in advance via the HR portal or HelpDesk AI ticket system.
+3.2 Leave requests of 4 or more consecutive business days require at least 15 business days advance notice and written manager approval.
+3.3 Managers must respond to leave requests within 2 business days.
+
+4. Blackout Periods and Public Holidays
+4.1 Public holidays designated by the employee's primary work location do not count against annual leave balances.
+4.2 Finance and IT Operations teams observe a year-end freeze from December 20 to December 31; leave during this period requires Department Head sign-off.

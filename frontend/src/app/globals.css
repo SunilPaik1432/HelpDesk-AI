@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-page: #f4f6f9;
+  --bg-surface: #ffffff;
+  --text-main: #0f172a;
+}
+
+.dark {
+  --bg-page: #090d16;
+  --bg-surface: #111827;
+  --text-main: #f8fafc;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}

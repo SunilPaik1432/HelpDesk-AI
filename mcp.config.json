@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "helpdesk-ai": {
+      "command": "python",
+      "args": ["-m", "app.mcp_server.server"],
+      "cwd": "backend",
+      "env": {
+        "PYTHONPATH": "."
+      }
+    }
+  }
+}

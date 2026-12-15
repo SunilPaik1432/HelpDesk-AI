@@ -1,0 +1,18 @@
+POLICY ID: IT-POL-006
+TITLE: Security and IT Incident Reporting Policy
+EFFECTIVE DATE: 2026-01-01
+DEPARTMENT: Information Security
+OWNER: Security Operations Center (SOC)
+
+1. What Constitutes an Incident
+1.1 Reportable incidents include suspected phishing clicks, malware alerts, lost or stolen devices, unauthorized account logins, accidental PII disclosure, or production data outages.
+
+2. Reporting Timelines and Channels
+2.1 Critical security incidents (stolen device, active credential compromise, confirmed data breach, ransomware) must be reported within 1 hour via an Urgent HelpDesk AI ticket (category: "Security Incident") and by paging the SOC hotline.
+2.2 Phishing emails should be forwarded using the "Report Phish" button within 4 hours without clicking links or downloading attachments.
+2.3 Standard IT service disruptions (printer outage, non-critical software crash) should be logged as Normal or High priority tickets with screenshots or error logs attached.
+
+3. Incident Response SLA
+3.1 Critical/Urgent security incidents receive SOC acknowledgment within 15 minutes (24/7).
+3.2 High-priority IT incidents receive HelpDesk acknowledgment within 1 business hour; Medium/Low tickets within 4 business hours.
+3.3 Employees reporting suspected incidents in good faith are protected under the company's no-blame reporting policy.

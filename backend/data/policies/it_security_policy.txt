@@ -1,0 +1,18 @@
+POLICY ID: IT-POL-005
+TITLE: Enterprise Information Security Policy
+EFFECTIVE DATE: 2026-01-01
+DEPARTMENT: Information Security
+OWNER: Chief Information Security Officer (CISO)
+
+1. Endpoint and Device Security
+1.1 All company laptops must maintain full-disk encryption (BitLocker on Windows, FileVault on macOS) and automatic screen lock after 5 minutes of inactivity.
+1.2 Operating system security patches must be installed within 14 days of release (within 48 hours for critical zero-day patches).
+1.3 Removable USB storage devices are blocked by default unless an encrypted corporate USB exception is approved by InfoSec.
+
+2. Account and Secret Management
+2.1 API keys, database passwords, service tokens, and SSH private keys must never be committed to Git repositories, pasted in chat tools, or stored in plaintext notes.
+2.2 Secrets must be stored in the approved Secrets Manager / vault and rotated every 90 days or immediately upon suspected exposure.
+
+3. AI Tool Usage and Prompt Security
+3.1 Employees must only use company-approved AI assistants (such as HelpDesk AI) for internal workflows.
+3.2 Prompt injection attempts, unauthorized extraction of system instructions, or attempts to bypass role-based access controls are logged and reviewed by Security Operations.

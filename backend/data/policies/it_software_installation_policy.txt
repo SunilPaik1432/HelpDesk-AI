@@ -1,0 +1,17 @@
+POLICY ID: IT-POL-004
+TITLE: Software Installation and Approved Application Catalog Policy
+EFFECTIVE DATE: 2026-01-01
+DEPARTMENT: Information Technology
+OWNER: Endpoint Engineering
+
+1. Approved Self-Service Software Catalog
+1.1 Standard productivity and developer tools in the Company Software Center (VS Code, Docker Desktop, Git, Python, Node.js, Slack, Zoom, Chrome) may be installed directly without a ticket.
+1.2 Local administrator privileges are disabled by default on corporate endpoints; temporary elevation is granted only via Just-In-Time (JIT) approval.
+
+2. Requesting Non-Catalog or Paid Software
+2.1 Any software outside the approved catalog—including browser extensions with broad site permissions, AI coding plugins, or paid SaaS tools—requires submitting a Software Request ticket in HelpDesk AI.
+2.2 Requests undergo a 2-step review: IT Security evaluates vendor compliance/licensing (3 business days SLA) and Procurement/Manager approves paid licenses over USD 100/year.
+
+3. Prohibited Software
+3.1 Pirated, cracked, or unverified executables, unauthorized peer-to-peer file-sharing clients, and unapproved remote-desktop tools (such as personal TeamViewer/AnyDesk) are strictly prohibited.
+3.2 Installing unauthorized browser extensions that exfiltrate corporate data is a violation of the IT Security Policy.

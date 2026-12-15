@@ -1,0 +1,32 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node / Next.js / Playwright
+frontend/node_modules/
+frontend/.next/
+frontend/playwright-report/
+frontend/test-results/
+
+# Runtime generated data
+backend/data/audio/*.wav
+backend/data/uploads/*
+!backend/data/uploads/.gitkeep
+
+# Build & output
+dist/
+build/
+out/
+coverage/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

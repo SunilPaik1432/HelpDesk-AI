@@ -1,0 +1,17 @@
+POLICY ID: HR-POL-006
+TITLE: Data Privacy and Acceptable Use of Personal Data Policy
+EFFECTIVE DATE: 2026-01-01
+DEPARTMENT: Legal & Human Resources
+OWNER: Data Protection Officer
+
+1. Scope and Principles
+1.1 This policy applies to all employees, contractors, and automated systems handling personal identifiable information (PII) of employees, candidates, or customers.
+1.2 Personal data must only be collected, accessed, and processed for authorized business purposes under the principle of least privilege.
+
+2. Restricted Data Handling
+2.1 Sensitive personal data—including Social Security / national ID numbers, bank details, medical records, personal phone numbers, home addresses, and salary data—must never be exported to unencrypted personal drives, public cloud folders, or external AI chatbots.
+2.2 Sharing employee PII in chat channels (Slack, Teams, or email) must be avoided; use encrypted HR portal links instead.
+
+3. Data Subject Rights and Retention
+3.1 Employees have the right to request access to or correction of their HR records via People Operations.
+3.2 Suspected unauthorized disclosure of PII must be reported to the Data Protection Officer and IT Security within 1 hour of discovery.
