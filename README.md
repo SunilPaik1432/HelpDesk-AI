@@ -82,7 +82,8 @@ Open **`http://127.0.0.1:3000`** in your browser (`http://127.0.0.1:8000/api/hea
 cp .env.example .env
 docker compose up --build
 ```
-*(Limitation: Docker Desktop is not installed on this Windows verification host; `docker-compose.yml` and `.github/workflows/ci.yml` passed YAML syntax validation, while live runtime verification ran directly against native PostgreSQL 18, Ollama, FastAPI, and Next.js.)*
+- **Container Hardening**: [backend/Dockerfile](backend/Dockerfile) installs Linux voice/audio dependencies (`espeak-ng`, `espeak`, `libespeak1`, `ffmpeg`), [frontend/Dockerfile](frontend/Dockerfile) binds `HOSTNAME=0.0.0.0` with a container `HEALTHCHECK`, and [docker-compose.yml](docker-compose.yml) supports optional `.env` (`required: false`) and service health dependencies.
+- **GitHub Actions Docker Verification**: [.github/workflows/docker-verification.yml](.github/workflows/docker-verification.yml) validates the full `docker compose` stack on `ubuntu-latest` (PostgreSQL + `pgvector`, migrations, `E102` seed data, MCP `stdio`, Ollama/RAG indexing where runner resources allow, Linux voice tools, live HTTP smoke tests, log artifacts, and container cleanup). *(Docker Desktop is not installed locally on Windows; live container execution runs on GitHub-hosted Ubuntu runners once pushed.)*
 
 ---
 
@@ -125,7 +126,7 @@ Executed directly via `python -m app.eval_questions` against live **PostgreSQL 1
 ---
 
 ## Known Limitations & Future Improvements
-- **Container Runtime Verification**: Docker Desktop is not installed on the local Windows host, so `docker compose up` was not executed in a live container runtime (`docker-compose.yml` and CI YAML were validated statically).
+- **Container Runtime Verification**: Docker Desktop is not installed on the local Windows host, so `docker compose up` has not been executed locally (`docker-compose.yml` and workflow YAML files passed syntax validation; [`.github/workflows/docker-verification.yml`](.github/workflows/docker-verification.yml) automates full Ubuntu Docker Compose verification on GitHub Actions upon push).
 - **Local Host TTS Voice Languages**: While `faster-whisper` STT and LangGraph responses support **English, Hindi, and Marathi**, inspecting Windows SAPI5 via `pyttsx3` verified only English (`en-US` David and Zira) voices installed on this host. When Hindi or Marathi TTS is requested without local voices installed, `/api/voice/voices` and `/api/voice/respond` accurately report `tts_note` rather than faking non-English speech synthesis.
 - **Headless Voice Recording**: Playwright E2E verifies transcription preview, voice history, language detection/guardrails, and WAV TTS endpoints; physical microphone permission prompts require user hardware interaction.
 - **Future Improvements**: Installing multilingual neural TTS voices (e.g., Indic Piper/Coqui models), OIDC/SAML enterprise SSO integration, and Slack/Microsoft Teams bot adapters.

@@ -5,6 +5,9 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     espeak-ng \
+    espeak \
+    libespeak1 \
+    ffmpeg \
     libpq-dev \
     curl \
     && rm -rf /var/lib/apt/lists/*
