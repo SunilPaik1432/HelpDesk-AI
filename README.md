@@ -24,6 +24,8 @@
   </a>
 </p>
 
+> The standalone [HelpDesk-AI HR & IT Support Agent skill](https://www.agensi.io/skills/helpdesk-ai-hr-it-support) is available on Agensi. You can use it with your own approved documents and records without installing the [MIT-licensed](LICENSE) open-source application in this repository.
+
 **HelpDesk AI** is a production-styled **Enterprise Agentic HR & IT Support Platform** engineered with **FastAPI**, a **PostgreSQL-checkpointed 5-agent LangGraph `StateGraph`**, the **official Python MCP SDK (`mcp 2.3.0`)**, **PostgreSQL 18 with `pgvector 1.0.0` Hybrid RAG**, **local Ollama inference**, **local Whisper STT (`en`/`hi`/`mr`) + WAV TTS**, and a **Next.js 15 / React 19 / TypeScript / Tailwind CSS** enterprise workspace.
 
 It eliminates slow internal support bottlenecks by answering HR and IT policy questions exclusively from grounded citations, executing authenticated employee database queries over an official MCP server in milliseconds, gating ticket creation behind human confirmation, and enforcing deterministic security guardrails completely independent of the language model.
