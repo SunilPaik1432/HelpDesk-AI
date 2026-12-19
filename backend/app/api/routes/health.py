@@ -15,6 +15,7 @@ async def health_check() -> dict:
     settings = get_settings()
     db_status = check_db_health()
 
+    db_status.pop("error", None)
     ollama_ok = False
     ollama_models: list[str] = []
     try:

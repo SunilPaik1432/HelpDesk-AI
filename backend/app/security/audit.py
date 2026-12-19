@@ -45,8 +45,8 @@ def log_security_event(
                         json.dumps(payload, default=str),
                     ),
                 )
-    except Exception as exc:
-        logger.warning("Failed to persist security audit event %s: %s", event_type, exc)
+    except Exception:
+        logger.warning("Failed to persist security audit event %s", event_type)
 
 
 def log_agent_execution(
@@ -93,5 +93,5 @@ def log_agent_execution(
                         language,
                     ),
                 )
-    except Exception as exc:
-        logger.warning("Failed to persist agent execution log: %s", exc)
+    except Exception:
+        logger.warning("Failed to persist agent execution log")

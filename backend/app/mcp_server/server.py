@@ -8,6 +8,8 @@ import uuid
 from typing import Literal, Optional
 
 from mcp.server.mcpserver import MCPServer
+from mcp_types import ToolAnnotations
+from pydantic import StrictBool
 
 from app.db.connection import db_session
 from app.security.audit import log_security_event
@@ -18,6 +20,13 @@ logging.basicConfig(stream=sys.stderr, level=logging.INFO)
 logger = logging.getLogger("helpdesk.mcp.server")
 
 mcp = MCPServer("helpdesk-ai-mcp")
+
+READ = ToolAnnotations(
+    read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False,
+)
+CREATE = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False,
+)
 
 EMP_ID_RE = re.compile(r"^[A-Za-z0-9_-]{2,32}$")
 TICKET_ID_RE = re.compile(r"^HD-\d{4}-[A-Za-z0-9]{4,12}$")
@@ -57,6 +66,15 @@ def _authorize(actor_employee_id: str, actor_role: str, target_employee_id: str,
     target = _validate_emp_id(target_employee_id)
     role = (actor_role or "employee").strip().lower()
 
+    # The local stdio host supplies identity. Verify active membership and role
+    # against the database before granting self or administrative access.
+    with db_session(register_vec=False) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT role FROM employees WHERE employee_id = %s AND status = 'active'", (actor,))
+            account = cur.fetchone()
+    if not account or account["role"] != role:
+        return False, "Invalid or inactive actor."
+
     if actor == target or role in ADMIN_ROLES:
         log_security_event(
             event_type="MCP_TOOL_ACCESS",
@@ -89,7 +107,7 @@ def _authorize(actor_employee_id: str, actor_role: str, target_employee_id: str,
     return False, reason
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def get_employee_profile(
     actor_employee_id: str,
     actor_role: str,
@@ -120,12 +138,12 @@ def get_employee_profile(
         if not row:
             return {"ok": False, "authorized": True, "error": f"Employee {result_or_err} not found."}
         return {"ok": True, "authorized": True, "profile": dict(row)}
-    except Exception as exc:
-        logger.exception("get_employee_profile failed")
-        return {"ok": False, "error": f"Unable to fetch employee profile: {exc}"}
+    except Exception:
+        logger.error("get_employee_profile failed")
+        return {"ok": False, "error": "Unable to fetch employee profile."}
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def get_leave_balance(
     actor_employee_id: str,
     actor_role: str,
@@ -160,12 +178,12 @@ def get_leave_balance(
         if not row:
             return {"ok": False, "authorized": True, "error": f"No leave balance found for {result_or_err} in {leave_year}."}
         return {"ok": True, "authorized": True, "leave_balance": dict(row)}
-    except Exception as exc:
-        logger.exception("get_leave_balance failed")
-        return {"ok": False, "error": f"Unable to fetch leave balance: {exc}"}
+    except Exception:
+        logger.error("get_leave_balance failed")
+        return {"ok": False, "error": "Unable to fetch leave balance."}
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def get_employee_department(
     actor_employee_id: str,
     actor_role: str,
@@ -195,12 +213,12 @@ def get_employee_department(
         if not row:
             return {"ok": False, "authorized": True, "error": f"Employee {result_or_err} not found."}
         return {"ok": True, "authorized": True, "department": dict(row)}
-    except Exception as exc:
-        logger.exception("get_employee_department failed")
-        return {"ok": False, "error": f"Unable to fetch department: {exc}"}
+    except Exception:
+        logger.error("get_employee_department failed")
+        return {"ok": False, "error": "Unable to fetch department."}
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def get_assigned_it_assets(
     actor_employee_id: str,
     actor_role: str,
@@ -229,12 +247,12 @@ def get_assigned_it_assets(
                 )
                 rows = [dict(r) for r in cur.fetchall()]
         return {"ok": True, "authorized": True, "employee_id": result_or_err, "assets": rows}
-    except Exception as exc:
-        logger.exception("get_assigned_it_assets failed")
-        return {"ok": False, "error": f"Unable to fetch IT assets: {exc}"}
+    except Exception:
+        logger.error("get_assigned_it_assets failed")
+        return {"ok": False, "error": "Unable to fetch IT assets."}
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def search_policies(query: str, top_k: int = 4, category: Optional[str] = None, file_type: Optional[str] = None) -> dict:
     """Search HR and IT policy documents via hybrid pgvector + PostgreSQL FTS and return citations."""
     try:
@@ -243,6 +261,8 @@ def search_policies(query: str, top_k: int = 4, category: Optional[str] = None, 
         cleaned = (query or "").strip()
         if not cleaned:
             return {"ok": False, "error": "Search query cannot be empty."}
+        if len(cleaned) > 8000:
+            return {"ok": False, "error": "Search query is too long."}
         res = search_policy_chunks(
             query=cleaned,
             top_k=max(1, min(top_k, 8)),
@@ -257,12 +277,12 @@ def search_policies(query: str, top_k: int = 4, category: Optional[str] = None, 
             "retrieval_ms": res["retrieval_ms"],
             "confidence": res["confidence"],
         }
-    except Exception as exc:
-        logger.exception("search_policies failed")
-        return {"ok": False, "error": f"Policy search failed: {exc}"}
+    except Exception:
+        logger.error("search_policies failed")
+        return {"ok": False, "error": "Policy search failed."}
 
 
-@mcp.tool()
+@mcp.tool(annotations=CREATE)
 def create_ticket(
     actor_employee_id: str,
     actor_role: str,
@@ -271,7 +291,7 @@ def create_ticket(
     priority: Literal["Low", "Medium", "High", "Urgent"],
     subject: str,
     description: str,
-    confirmed: bool = False,
+    confirmed: StrictBool = False,
     idempotency_key: Optional[str] = None,
 ) -> dict:
     """Create a support ticket in PostgreSQL with explicit confirmation and duplicate prevention."""
@@ -280,7 +300,7 @@ def create_ticket(
         if not allowed:
             return {"ok": False, "authorized": False, "error": result_or_err}
 
-        if not confirmed:
+        if confirmed is not True:
             return {
                 "ok": False,
                 "confirmation_required": True,
@@ -293,6 +313,11 @@ def create_ticket(
         if len(clean_subj) < 4 or len(clean_desc) < 8:
             return {"ok": False, "error": "Ticket subject (min 4 chars) and description (min 8 chars) are required."}
 
+        if priority not in {"Low", "Medium", "High", "Urgent"}:
+            return {"ok": False, "error": "Invalid ticket priority."}
+        if len(clean_subj) > 200 or len(clean_desc) > 4000 or len(idempotency_key or "") > 128:
+            return {"ok": False, "error": "Ticket fields exceed their length limits."}
+
         content_hash = hashlib.sha256(
             f"{result_or_err}|{clean_cat}|{clean_subj.lower()}".encode("utf-8")
         ).hexdigest()
@@ -301,15 +326,17 @@ def create_ticket(
 
         with db_session(register_vec=False) as conn:
             with conn.cursor() as cur:
-                # Duplicate prevention via idempotency_key or recent matching content_hash
+                # Serialize checks and inserts across stdio processes until commit.
+                cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                            ("helpdesk:ticket:" + result_or_err,))
                 if idem_key:
                     cur.execute(
                         """
                         SELECT ticket_id, employee_id, category, priority, subject, status, assigned_team, created_at::text
                         FROM support_tickets
-                        WHERE idempotency_key = %s
+                        WHERE employee_id = %s AND idempotency_key = %s
                         """,
-                        (idem_key,),
+                        (result_or_err, idem_key),
                     )
                     dup = cur.fetchone()
                     if dup:
@@ -354,6 +381,7 @@ def create_ticket(
                         %s, %s, %s, %s, %s, %s, 'Open', %s, %s, %s,
                         %s, NOW() + (%s * INTERVAL '1 hour')
                     )
+                    ON CONFLICT (idempotency_key) DO NOTHING
                     RETURNING ticket_id, employee_id, category, priority, subject,
                               description, status, assigned_team, sla_hours,
                               due_at::text AS due_at, created_at::text AS created_at
@@ -372,7 +400,10 @@ def create_ticket(
                         sla_hours,
                     ),
                 )
-                created = dict(cur.fetchone())
+                row = cur.fetchone()
+                if not row:
+                    return {"ok": False, "error": "Unable to accept this submission key."}
+                created = dict(row)
                 cur.execute(
                     """
                     INSERT INTO ticket_history (ticket_id, actor_id, action, old_status, new_status, notes)
@@ -393,12 +424,12 @@ def create_ticket(
             details={"category": clean_cat, "priority": priority},
         )
         return {"ok": True, "duplicate_prevented": False, "ticket": created}
-    except Exception as exc:
-        logger.exception("create_ticket failed")
-        return {"ok": False, "error": f"Failed to create ticket: {exc}"}
+    except Exception:
+        logger.error("create_ticket failed")
+        return {"ok": False, "error": "Failed to create ticket."}
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def get_ticket_status(
     actor_employee_id: str,
     actor_role: str,
@@ -408,7 +439,7 @@ def get_ticket_status(
     try:
         clean_tid = (ticket_id or "").strip().upper()
         if not TICKET_ID_RE.match(clean_tid):
-            return {"ok": False, "error": f"Invalid ticket ID format: '{ticket_id}'."}
+            return {"ok": False, "error": "Invalid ticket ID format."}
 
         with db_session(register_vec=False) as conn:
             with conn.cursor() as cur:
@@ -428,7 +459,7 @@ def get_ticket_status(
 
                 allowed, err = _authorize(actor_employee_id, actor_role, ticket["employee_id"], clean_tid)
                 if not allowed:
-                    return {"ok": False, "authorized": False, "error": err}
+                    return {"ok": False, "authorized": False, "error": "Ticket access denied."}
 
                 cur.execute(
                     """
@@ -442,12 +473,12 @@ def get_ticket_status(
                 history = [dict(h) for h in cur.fetchall()]
 
         return {"ok": True, "authorized": True, "ticket": dict(ticket), "history": history}
-    except Exception as exc:
-        logger.exception("get_ticket_status failed")
-        return {"ok": False, "error": f"Failed to get ticket status: {exc}"}
+    except Exception:
+        logger.error("get_ticket_status failed")
+        return {"ok": False, "error": "Failed to get ticket status."}
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def list_employee_tickets(
     actor_employee_id: str,
     actor_role: str,
@@ -476,9 +507,9 @@ def list_employee_tickets(
                 )
                 rows = [dict(r) for r in cur.fetchall()]
         return {"ok": True, "authorized": True, "employee_id": result_or_err, "tickets": rows}
-    except Exception as exc:
-        logger.exception("list_employee_tickets failed")
-        return {"ok": False, "error": f"Failed to list employee tickets: {exc}"}
+    except Exception:
+        logger.error("list_employee_tickets failed")
+        return {"ok": False, "error": "Failed to list employee tickets."}
 
 
 if __name__ == "__main__":

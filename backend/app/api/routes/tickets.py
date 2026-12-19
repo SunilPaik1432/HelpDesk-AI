@@ -2,7 +2,7 @@
 
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from app.api.cache import api_cache
 from app.api.deps import enforce_rate_limit, get_current_user
@@ -19,7 +19,7 @@ class CreateTicketRequest(BaseModel):
     priority: Literal["Low", "Medium", "High", "Urgent"] = "Medium"
     subject: str = Field(..., min_length=4, max_length=200)
     description: str = Field(..., min_length=8, max_length=4000)
-    confirmed: bool = False
+    confirmed: StrictBool = False
     target_employee_id: Optional[str] = Field(default=None, max_length=32)
     idempotency_key: Optional[str] = Field(default=None, max_length=128)
 

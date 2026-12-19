@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.api.deps import get_current_user
+from app.security.rate_limit import rate_limiter
 from app.security.audit import log_security_event
 from app.security.auth import (
     AuthenticatedUser,
@@ -33,6 +34,9 @@ async def get_demo_accounts() -> dict:
 @router.post("/login")
 async def login(payload: LoginRequest) -> dict:
     """Authenticate synthetic employee/admin and issue signed bearer token."""
+    allowed, _ = rate_limiter.check(f"login:{payload.employee_id.strip().upper()}", limit=10)
+    if not allowed:
+        raise HTTPException(status_code=429, detail="Too many login attempts. Try again later.")
     user = authenticate_demo_employee(payload.employee_id, payload.pin)
     if not user:
         log_security_event(

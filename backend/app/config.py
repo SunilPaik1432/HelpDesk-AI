@@ -22,6 +22,7 @@ class Settings(BaseSettings):
         env_file=(str(ROOT_DIR / ".env"), str(BACKEND_DIR / ".env")),
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     app_name: str = "HelpDesk AI"
@@ -71,6 +72,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _assemble_db_url_if_needed(self) -> "Settings":
+        if self.app_env.strip().lower() in {"production", "prod"} and (
+            self.auth_secret_key.strip() == type(self).model_fields["auth_secret_key"].default
+            or self.auth_secret_key.strip().lower().startswith("replace-with-")
+            or len(self.auth_secret_key.strip()) < 32
+        ):
+            raise ValueError("Set a dedicated production AUTH_SECRET_KEY of at least 32 characters.")
         placeholders = ("your_postgres_password", "REPLACE_WITH_YOUR_POSTGRES_PASSWORD")
         if self.postgres_password and self.postgres_password not in placeholders:
             if any(p in self.database_url for p in placeholders) or self.database_url.endswith(":postgres@127.0.0.1:5432/helpdesk_ai"):

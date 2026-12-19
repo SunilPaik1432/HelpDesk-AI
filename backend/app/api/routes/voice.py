@@ -1,18 +1,20 @@
 """Multilingual voice assistant routes: Whisper STT, LangGraph guardrails, and local TTS."""
 
 import asyncio
+import hmac
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from app.agent.graph import run_helpdesk_agent
 from app.api.cache import api_cache
 from app.api.deps import enforce_rate_limit, get_current_user
 from app.api.routes.chat import load_conversation_history, persist_turn
-from app.config import AUDIO_DIR, UPLOADS_DIR
+from app.config import AUDIO_DIR, UPLOADS_DIR, get_settings
 from app.db.connection import db_session
 from app.security.auth import AuthenticatedUser
 from app.security.guardrails import detect_text_language
@@ -35,7 +37,7 @@ class VoiceRespondRequest(BaseModel):
     conversation_id: Optional[str] = Field(default=None, max_length=64)
     language: Optional[str] = Field(default="auto", pattern="^(auto|en|hi|mr)$")
     provider: Optional[str] = Field(default=None, max_length=32)
-    confirm_ticket: bool = False
+    confirm_ticket: StrictBool = False
     pending_ticket_draft: Optional[dict[str, Any]] = None
     idempotency_key: Optional[str] = Field(default=None, max_length=128)
     generate_audio: bool = True
@@ -110,8 +112,8 @@ async def transcribe_voice(
         if not result.get("transcript"):
             raise HTTPException(status_code=422, detail="No speech detected in audio recording.")
         return result
-    except SpeechToTextError as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+    except SpeechToTextError:
+        raise HTTPException(status_code=500, detail="Audio transcription failed.") from None
     finally:
         try:
             tmp_path.unlink(missing_ok=True)
@@ -128,6 +130,8 @@ async def voice_respond(
     conv_id = payload.conversation_id or f"voice-{uuid.uuid4().hex[:12]}"
     try:
         history = load_conversation_history(conv_id, user.employee_id)
+    except HTTPException:
+        raise
     except Exception:
         history = []
 
@@ -159,6 +163,8 @@ async def voice_respond(
             channel="voice",
             language=agent_result.get("language", lang_override),
         )
+    except HTTPException:
+        raise
     except Exception:
         pass
     api_cache.invalidate_namespaces("overview", "analytics")
@@ -175,7 +181,7 @@ async def voice_respond(
                 payload.voice_id,
                 reply_lang,
             )
-            audio_url = f"/api/voice/audio/{wav_path.name}"
+            audio_url = _audio_url(wav_path.name)
         except TextToSpeechError as exc:
             audio_url = None
             tts_note = str(exc)
@@ -202,18 +208,32 @@ async def generate_tts(
             payload.voice_id,
             payload.language,
         )
-        return {"audio_url": f"/api/voice/audio/{wav_path.name}"}
+        return {"audio_url": _audio_url(wav_path.name)}
     except TextToSpeechError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
 
+def _audio_signature(filename: str, expires: int) -> str:
+    key = get_settings().auth_secret_key.encode()
+    return hmac.digest(key, f"voice:{expires}:{filename}".encode(), "sha256").hex()
+
+
+def _audio_url(filename: str) -> str:
+    # Native audio elements cannot attach the API's Authorization header.
+    expires = int(time.time()) + 900
+    return f"/api/voice/audio/{filename}?expires={expires}&sig={_audio_signature(filename, expires)}"
+
+
 @router.get("/audio/{filename}")
-async def get_audio(filename: str) -> FileResponse:
+async def get_audio(filename: str, expires: int = 0, sig: str = "") -> FileResponse:
     """Serve synthesized WAV audio files safely."""
     safe_name = Path(filename).name
     if safe_name != filename or not safe_name.endswith(".wav"):
         raise HTTPException(status_code=400, detail="Invalid audio filename.")
+    if expires <= time.time() or not hmac.compare_digest(sig.encode(), _audio_signature(filename, expires).encode()):
+        raise HTTPException(status_code=403, detail="Invalid or expired audio link.")
     target = AUDIO_DIR / safe_name
     if not target.exists():
         raise HTTPException(status_code=404, detail="Audio file not found.")
-    return FileResponse(path=str(target), media_type="audio/wav", filename=safe_name)
+    return FileResponse(path=str(target), media_type="audio/wav", filename=safe_name,
+                        headers={"Cache-Control": "private, no-store"})

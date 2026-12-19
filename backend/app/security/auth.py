@@ -72,11 +72,11 @@ def verify_access_token(token: str) -> Optional[AuthenticatedUser]:
             payload_b64.encode("ascii"),
             hashlib.sha256,
         ).digest()
-        provided_sig = _b64url_decode(sig_b64)
-        if not hmac.compare_digest(expected_sig, provided_sig):
+        provided_sig = sig_b64
+        if not hmac.compare_digest(_b64url_encode(expected_sig), provided_sig):
             return None
         payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
-        if int(payload.get("exp", 0)) < int(time.time()):
+        if int(payload.get("exp", 0)) <= int(time.time()):
             return None
         return AuthenticatedUser(
             employee_id=payload["sub"],

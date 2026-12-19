@@ -5,7 +5,7 @@ import uuid
 from typing import Any, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from app.agent.checkpointer import PostgresCheckpointSaver
 from app.agent.graph import run_helpdesk_agent, stream_helpdesk_agent
@@ -23,7 +23,7 @@ class ChatRequest(BaseModel):
     language: Optional[str] = Field(default="auto", pattern="^(auto|en|hi|mr)$")
     provider: Optional[str] = Field(default=None, max_length=32)
     model: Optional[str] = Field(default=None, max_length=80)
-    confirm_ticket: bool = False
+    confirm_ticket: StrictBool = False
     pending_ticket_draft: Optional[dict[str, Any]] = None
     idempotency_key: Optional[str] = Field(default=None, max_length=128)
 
@@ -45,6 +45,10 @@ def load_conversation_history(conversation_id: str, employee_id: str) -> list[di
     """Fetch recent turns strictly owned by employee_id."""
     with db_session(register_vec=False) as conn:
         with conn.cursor() as cur:
+            cur.execute("SELECT employee_id FROM conversations WHERE conversation_id = %s", (conversation_id,))
+            owner = cur.fetchone()
+            if owner and owner["employee_id"] != employee_id:
+                raise HTTPException(status_code=403, detail="Conversation access denied.")
             cur.execute(
                 """
                 SELECT role, content, citations, tools_used, created_at::text AS created_at
@@ -84,9 +88,12 @@ def persist_turn(
                     updated_at = NOW(),
                     language = EXCLUDED.language,
                     summary = COALESCE(conversations.summary, EXCLUDED.summary)
+                WHERE conversations.employee_id = EXCLUDED.employee_id
                 """,
                 (conversation_id, employee_id, title, channel, language, summary_snippet),
             )
+            if cur.rowcount != 1:
+                raise HTTPException(status_code=403, detail="Conversation access denied.")
             cur.execute(
                 """
                 INSERT INTO conversation_messages (
@@ -129,6 +136,8 @@ async def chat_endpoint(
     conv_id = payload.conversation_id or f"conv-{uuid.uuid4().hex[:12]}"
     try:
         history = load_conversation_history(conv_id, user.employee_id)
+    except HTTPException:
+        raise
     except Exception:
         history = []
 
@@ -153,6 +162,8 @@ async def chat_endpoint(
             conv_id, user.employee_id, payload.message, result,
             channel="text", language=result.get("language", "en"),
         )
+    except HTTPException:
+        raise
     except Exception:
         pass
     api_cache.invalidate_namespaces("overview", "analytics")
@@ -168,6 +179,8 @@ async def chat_stream_endpoint(
     conv_id = payload.conversation_id or f"conv-{uuid.uuid4().hex[:12]}"
     try:
         history = load_conversation_history(conv_id, user.employee_id)
+    except HTTPException:
+        raise
     except Exception:
         history = []
 

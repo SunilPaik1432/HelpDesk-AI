@@ -134,8 +134,8 @@ async def upload_and_index_policy(
 
     try:
         indexed = index_policy_file(target_path, uploaded_by=user.employee_id, force_reindex=False)
-    except Exception as exc:
-        raise HTTPException(status_code=422, detail=f"Failed to index document: {exc}")
+    except Exception:
+        raise HTTPException(status_code=422, detail="Failed to index document.") from None
 
     log_security_event(
         event_type="POLICY_DOCUMENT_INDEXED",

@@ -32,10 +32,13 @@ def _server_params() -> StdioServerParameters:
 
 def _extract_payload(call_result: Any) -> dict[str, Any]:
     """Extract structured dict from MCP CallToolResult."""
-    if getattr(call_result, "structuredContent", None):
-        sc = call_result.structuredContent
-        if isinstance(sc, dict):
-            return sc
+    if getattr(call_result, "is_error", False) or getattr(call_result, "isError", False):
+        return {"ok": False, "error": "MCP tool request failed."}
+    sc = getattr(call_result, "structured_content", None)
+    if sc is None:
+        sc = getattr(call_result, "structuredContent", None)
+    if isinstance(sc, dict):
+        return sc
     texts: list[str] = []
     for block in getattr(call_result, "content", []) or []:
         text = getattr(block, "text", None)
@@ -43,14 +46,14 @@ def _extract_payload(call_result: Any) -> dict[str, Any]:
             texts.append(text)
     raw = "\n".join(texts).strip()
     if not raw:
-        return {"ok": not bool(getattr(call_result, "isError", False))}
+        return {"ok": False}
     try:
         parsed = json.loads(raw)
         if isinstance(parsed, dict):
             return parsed
         return {"ok": True, "result": parsed}
     except json.JSONDecodeError:
-        return {"ok": not bool(getattr(call_result, "isError", False)), "raw": raw}
+        return {"ok": False, "error": "Invalid MCP response."}
 
 
 class _MCPOwnerWorker:
@@ -194,7 +197,7 @@ async def list_mcp_tools(timeout_seconds: float = 20.0) -> list[dict[str, Any]]:
             return await _owner_worker.request("list_tools", None, timeout_seconds)
         return await _oneshot_list_tools(timeout_seconds)
     except Exception as exc:
-        raise MCPToolError(f"MCP list_tools failed: {exc}") from exc
+        raise MCPToolError("MCP list_tools failed") from exc
 
 
 async def call_mcp_tool(
@@ -221,4 +224,4 @@ async def call_mcp_tools_batch(
     except asyncio.TimeoutError as exc:
         raise MCPToolError(f"MCP batch timed out after {timeout_seconds}s") from exc
     except Exception as exc:
-        raise MCPToolError(f"MCP batch execution failed: {exc}") from exc
+        raise MCPToolError("MCP batch execution failed") from exc
