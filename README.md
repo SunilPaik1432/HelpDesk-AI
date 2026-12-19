@@ -1,3 +1,5 @@
+[![M8ven Score](https://m8ven.ai/badge/mcp/sunilpaik1432-helpdesk-ai-wpy3ay?v=385f3a5f323f7d391e3eca6564017703)](https://m8ven.ai/mcp/sunilpaik1432-helpdesk-ai-wpy3ay?s=readme)
+
 <p align="center">
   <img src="docs/banner.svg" alt="HelpDesk AI Banner" width="100%" />
 </p>
